@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Se connecter / S'inscrire — CHINA DEAL</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500;1,600&family=Montserrat:ital,wght@0,600;0,700;0,800;0,900;1,500;1,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- ================= TOP UTILITY BAR ================= -->
+  <div class="top-bar">
+    <div class="container top-bar-inner">
+      <div class="top-bar-left">
+        <span class="top-item">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M18 18.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm-10 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0ZM19.5 9.5h-2.5V6a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h.76a3 3 0 0 0 5.48 0h4.52a3 3 0 0 0 5.48 0H21a1 1 0 0 0 1-1v-4.2l-2.5-3.3Zm-.75 1.5 1.5 2H17v-2h1.75Z"/>
+          </svg>
+          Livraison au Burkina Faso
+        </span>
+        <span class="top-item">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+          Paiement sécurisé
+        </span>
+        <span class="top-item">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2a8 8 0 0 0-8 8v5a3 3 0 0 0 3 3h1a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H6v-1a6 6 0 1 1 12 0v1h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h1v.25A2.75 2.75 0 0 1 14.25 21H12v1.5h2.25A4.25 4.25 0 0 0 18.5 18.25V18a3 3 0 0 0 1.5-2.6V10a8 8 0 0 0-8-8Z"/>
+          </svg>
+          Support client 7j/7
+        </span>
+      </div>
+      <div class="top-bar-right">
+        <a class="top-action-btn" href="connexion.html">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.42 0-8 2.24-8 5v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1c0-2.76-3.58-5-8-5Z"/>
+          </svg>
+          <span id="authHeaderLabel">Se connecter / S'inscrire</span>
+        </a>
+        <span class="top-divider" aria-hidden="true"></span>
+        <a class="cart-btn" href="panier.html" aria-label="Aller au panier">
+          <svg class="icon-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="9" cy="20" r="1.4" fill="currentColor" stroke="none"/>
+            <circle cx="18" cy="20" r="1.4" fill="currentColor" stroke="none"/>
+            <path d="M2.5 3.5h2.6l2.4 11.4a1.5 1.5 0 0 0 1.47 1.19h8.7a1.5 1.5 0 0 0 1.46-1.15L21 7.5H6"/>
+          </svg>
+          <span class="cart-badge" id="cartCount">0</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MAIN HEADER ================= -->
+  <header class="main-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand" aria-label="CHINA DEAL - Accueil">
+        <svg class="brand-bag" viewBox="0 0 74 64" fill="none" aria-hidden="true">
+          <path d="M12 19L41 14L49 54L6 58L12 19Z" fill="#EAA826"/>
+          <path d="M19 19C19 9 25 4 32 4C39 4 42 10 42 15" stroke="#111111" stroke-width="4" stroke-linecap="round"/>
+          <path d="M40 16C40 10 34 6 27 8C21 9.5 18 14 18 20" stroke="#111111" stroke-width="3.6" fill="none" stroke-linecap="round"/>
+          <path d="M28 21L56 17L65 55L20 57C29 51 35 42 35 31C35 27 33 23.5 28 21Z" fill="#0B0B0B"/>
+          <path d="M6 58C18 55 30 48 33 36C35 28 31 23 26 21L13 21L6 58Z" fill="url(#goldBagGrad)"/>
+          <defs>
+            <linearGradient id="goldBagGrad" x1="8" y1="22" x2="34" y2="54" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#F6BE45"/>
+              <stop offset="100%" stop-color="#E39E1A"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <div class="brand-text">
+          <div class="brand-wordmark">
+            <span class="brand-china">CHINA</span>
+            <span class="brand-deal">DEAL</span>
+          </div>
+          <span class="brand-tagline">Achetez malin, vivez mieux..</span>
+        </div>
+      </a>
+
+      <form class="search-form" id="searchForm" action="recherche.html" method="get" role="search">
+        <input
+          type="text"
+          id="searchInput"
+          name="q"
+          class="search-input"
+          placeholder="Rechercher un produit, une catégorie..."
+          aria-label="Rechercher un produit, une catégorie"
+        />
+        <button type="submit" class="search-btn" aria-label="Rechercher">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"/>
+            <path d="m20 20-3.8-3.8"/>
+          </svg>
+        </button>
+      </form>
+
+      <div class="header-right">
+        <span class="header-divider" aria-hidden="true"></span>
+        <div class="bf-badge">
+          <svg class="bf-flag" viewBox="0 0 60 40" aria-label="Drapeau du Burkina Faso">
+            <rect width="60" height="20" y="0" fill="#EF2B2D"/>
+            <rect width="60" height="20" y="20" fill="#009E49"/>
+            <polygon points="30,11.5 32.1,17.8 38.7,17.8 33.4,21.6 35.4,28 30,24.1 24.6,28 26.6,21.6 21.3,17.8 27.9,17.8" fill="#FCD116"/>
+          </svg>
+          <div class="bf-text">
+            <span>Le choix intelligent</span>
+            <span>pour tous au Burkina</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= NAVIGATION BAR ================= -->
+  <nav class="main-nav" aria-label="Navigation principale">
+    <div class="container nav-inner">
+      <a class="categories-trigger" href="categories.html">
+        <span class="trigger-left">
+          <svg class="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16"/>
+          </svg>
+          <span>Toutes les catégories</span>
+        </span>
+        <svg class="icon-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6"/>
+        </svg>
+      </a>
+
+      <ul class="nav-links" id="navLinks">
+        <li>
+          <a href="index.html" class="nav-link">
+            <svg class="icon-home" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 3 3 10.5h2.2V20a1 1 0 0 0 1 1h4.1v-5.5h3.4V21h4.1a1 1 0 0 0 1-1v-9.5H21L12 3Z"/>
+            </svg>
+            Accueil
+          </a>
+        </li>
+        <li class="nav-sep" aria-hidden="true"></li>
+        <li><a href="offres.html" class="nav-link">Nos Offres</a></li>
+        <li class="nav-sep nav-sep-faint" aria-hidden="true"></li>
+        <li><a href="a-propos.html" class="nav-link">À Propos</a></li>
+        <li class="nav-sep" aria-hidden="true"></li>
+        <li><a href="faq.html" class="nav-link">FAQ</a></li>
+        <li class="nav-sep" aria-hidden="true"></li>
+        <li><a href="contact.html" class="nav-link">Contact</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <main class="container inner-main">
+    <nav class="breadcrumb" aria-label="Fil d'Ariane">
+      <a href="index.html">Accueil</a><span>/</span><span class="current">Compte client</span>
+    </nav>
+    <div class="auth-page-wrap">
+      <div class="auth-page-header">
+        <h1 id="authHeading">Se connecter</h1>
+        <p>Accédez à votre espace CHINA DEAL et suivez vos commandes au Burkina Faso.</p>
+      </div>
+      <div class="auth-page-body">
+        <div id="loggedInPanel" hidden>
+          <p style="font-size:14.5px;margin-bottom:14px;">Connecté en tant que <strong id="loggedUserName"></strong>.</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <a href="panier.html" class="btn-gold-pill">Voir mon panier &rarr;</a>
+            <button id="logoutBtn" class="btn-view-product" style="padding:10px 18px;border-radius:999px;" type="button">Se déconnecter</button>
+          </div>
+        </div>
+        <div id="authFormsPanel">
+          <div class="auth-tabs">
+            <button class="auth-tab active" data-tab="login" type="button">Connexion</button>
+            <button class="auth-tab" data-tab="register" type="button">Inscription</button>
+          </div>
+          <form id="authPageForm" class="stack-form">
+            <div class="field" id="nameField" hidden>
+              <label for="authName">Nom complet</label>
+              <input id="authName" type="text" placeholder="Ex: Aminata Ouédraogo" />
+            </div>
+            <div class="field">
+              <label for="authEmail">Téléphone ou email</label>
+              <input id="authEmail" type="text" placeholder="Ex: +226 70 00 00 00" required />
+            </div>
+            <div class="field">
+              <label for="authPassword">Mot de passe</label>
+              <input id="authPassword" type="password" placeholder="••••••••" required />
+            </div>
+            <button class="btn-gold-pill btn-full" type="submit" id="authSubmitBtn">Se connecter &rarr;</button>
+            <p class="form-feedback" id="authFeedback" hidden></p>
+          </form>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="inner-footer">
+    <div class="container inner-footer-inner">
+      <div><strong>CHINA DEAL</strong> — Achetez malin, vivez mieux.. &copy; 2026 Burkina Faso</div>
+      <div class="inner-footer-links">
+        <a href="index.html">Accueil</a>
+        <a href="categories.html">Catégories</a>
+        <a href="offres.html">Nos Offres</a>
+        <a href="a-propos.html">À Propos</a>
+        <a href="faq.html">FAQ</a>
+        <a href="contact.html">Contact</a>
+      </div>
+    </div>
+  </footer>
+  <script src="data.js"></script>
+  <script src="script.js"></script>
+  <script>
+    (() => {
+      const api = window.CHINADEAL;
+      const loggedPanel = document.getElementById('loggedInPanel');
+      const formsPanel = document.getElementById('authFormsPanel');
+      const heading = document.getElementById('authHeading');
+      const loggedUserName = document.getElementById('loggedUserName');
+
+      function refreshView() {
+        const user = api.getUser();
+        if (user) {
+          loggedPanel.hidden = false;
+          formsPanel.hidden = true;
+          heading.textContent = 'Mon compte';
+          loggedUserName.textContent = user.name || user.email;
+        } else {
+          loggedPanel.hidden = true;
+          formsPanel.hidden = false;
+          heading.textContent = 'Se connecter';
+        }
+      }
+
+      document.getElementById('logoutBtn').addEventListener('click', () => {
+        api.clearUser();
+        api.showToast('Vous êtes déconnecté.');
+        refreshView();
+      });
+
+      const tabs = document.querySelectorAll('.auth-tab');
+      const nameField = document.getElementById('nameField');
+      const submitBtn = document.getElementById('authSubmitBtn');
+      const feedback = document.getElementById('authFeedback');
+
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          tabs.forEach((t) => t.classList.toggle('active', t === tab));
+          const isReg = tab.dataset.tab === 'register';
+          nameField.hidden = !isReg;
+          heading.textContent = isReg ? 'Créer un compte' : 'Se connecter';
+          submitBtn.innerHTML = isReg ? 'Créer mon compte &rarr;' : 'Se connecter &rarr;';
+          feedback.hidden = true;
+        });
+      });
+
+      document.getElementById('authPageForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const email = document.getElementById('authEmail').value.trim();
+        const name = document.getElementById('authName').value.trim();
+        api.saveUser({ name: name || email.split('@')[0], email });
+        feedback.textContent = 'Connexion réussie ! Redirection vers votre espace...';
+        feedback.hidden = false;
+        setTimeout(() => {
+          api.showToast('Bienvenue sur CHINA DEAL !');
+          refreshView();
+        }, 500);
+      });
+
+      refreshView();
+    })();
+    </script>
+</body>
+</html>
