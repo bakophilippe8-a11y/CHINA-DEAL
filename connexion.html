@@ -18,20 +18,20 @@
           <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M18 18.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm-10 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0ZM19.5 9.5h-2.5V6a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h.76a3 3 0 0 0 5.48 0h4.52a3 3 0 0 0 5.48 0H21a1 1 0 0 0 1-1v-4.2l-2.5-3.3Zm-.75 1.5 1.5 2H17v-2h1.75Z"/>
           </svg>
-          Livraison au Burkina Faso
+          Projet basé au Burkina Faso
         </span>
         <span class="top-item">
           <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
             <path d="m9 12 2 2 4-4"/>
           </svg>
-          Paiement sécurisé
+          Paiement à confirmer
         </span>
         <span class="top-item">
           <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 2a8 8 0 0 0-8 8v5a3 3 0 0 0 3 3h1a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H6v-1a6 6 0 1 1 12 0v1h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h1v.25A2.75 2.75 0 0 1 14.25 21H12v1.5h2.25A4.25 4.25 0 0 0 18.5 18.25V18a3 3 0 0 0 1.5-2.6V10a8 8 0 0 0-8-8Z"/>
           </svg>
-          Support client 7j/7
+          Contact
         </span>
       </div>
       <div class="top-bar-right">
@@ -157,7 +157,7 @@
     <div class="auth-page-wrap">
       <div class="auth-page-header">
         <h1 id="authHeading">Se connecter</h1>
-        <p>Accédez à votre espace CHINA DEAL et suivez vos commandes au Burkina Faso.</p>
+        <p>La création de compte et la connexion seront disponibles lorsque le service d’authentification sera mis en place.</p>
       </div>
       <div class="auth-page-body">
         <div id="loggedInPanel" hidden>
@@ -168,26 +168,11 @@
           </div>
         </div>
         <div id="authFormsPanel">
-          <div class="auth-tabs">
-            <button class="auth-tab active" data-tab="login" type="button">Connexion</button>
-            <button class="auth-tab" data-tab="register" type="button">Inscription</button>
+          <div class="content-card">
+            <h2>Compte client en préparation</h2>
+            <p>La connexion et l’inscription ne sont pas encore opérationnelles. Aucun compte ne sera créé et aucun mot de passe ne sera enregistré sur ce site pour le moment.</p>
+            <p>Cette fonctionnalité sera activée après la mise en place d’un service sécurisé côté serveur.</p>
           </div>
-          <form id="authPageForm" class="stack-form">
-            <div class="field" id="nameField" hidden>
-              <label for="authName">Nom complet</label>
-              <input id="authName" type="text" placeholder="Ex: Aminata Ouédraogo" />
-            </div>
-            <div class="field">
-              <label for="authEmail">Téléphone ou email</label>
-              <input id="authEmail" type="text" placeholder="Ex: +226 70 00 00 00" required />
-            </div>
-            <div class="field">
-              <label for="authPassword">Mot de passe</label>
-              <input id="authPassword" type="password" placeholder="••••••••" required />
-            </div>
-            <button class="btn-gold-pill btn-full" type="submit" id="authSubmitBtn">Se connecter &rarr;</button>
-            <p class="form-feedback" id="authFeedback" hidden></p>
-          </form>
         </div>
       </div>
     </div>
@@ -210,63 +195,13 @@
   <script src="script.js"></script>
   <script>
     (() => {
-      const api = window.CHINADEAL;
-      const loggedPanel = document.getElementById('loggedInPanel');
-      const formsPanel = document.getElementById('authFormsPanel');
-      const heading = document.getElementById('authHeading');
-      const loggedUserName = document.getElementById('loggedUserName');
-
-      function refreshView() {
-        const user = api.getUser();
-        if (user) {
-          loggedPanel.hidden = false;
-          formsPanel.hidden = true;
-          heading.textContent = 'Mon compte';
-          loggedUserName.textContent = user.name || user.email;
-        } else {
-          loggedPanel.hidden = true;
-          formsPanel.hidden = false;
-          heading.textContent = 'Se connecter';
-        }
-      }
-
-      document.getElementById('logoutBtn').addEventListener('click', () => {
-        api.clearUser();
-        api.showToast('Vous êtes déconnecté.');
-        refreshView();
-      });
-
-      const tabs = document.querySelectorAll('.auth-tab');
-      const nameField = document.getElementById('nameField');
-      const submitBtn = document.getElementById('authSubmitBtn');
-      const feedback = document.getElementById('authFeedback');
-
-      tabs.forEach((tab) => {
-        tab.addEventListener('click', () => {
-          tabs.forEach((t) => t.classList.toggle('active', t === tab));
-          const isReg = tab.dataset.tab === 'register';
-          nameField.hidden = !isReg;
-          heading.textContent = isReg ? 'Créer un compte' : 'Se connecter';
-          submitBtn.innerHTML = isReg ? 'Créer mon compte &rarr;' : 'Se connecter &rarr;';
-          feedback.hidden = true;
-        });
-      });
-
-      document.getElementById('authPageForm').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const email = document.getElementById('authEmail').value.trim();
-        const name = document.getElementById('authName').value.trim();
-        api.saveUser({ name: name || email.split('@')[0], email });
-        feedback.textContent = 'Connexion réussie ! Redirection vers votre espace...';
-        feedback.hidden = false;
-        setTimeout(() => {
-          api.showToast('Bienvenue sur CHINA DEAL !');
-          refreshView();
-        }, 500);
-      });
-
-      refreshView();
+      const panel = document.getElementById('loggedInPanel');
+      const forms = document.getElementById('authFormsPanel');
+      const user = window.CHINADEAL.getUser();
+      if (user) window.CHINADEAL.clearUser();
+      panel.hidden = true;
+      forms.hidden = false;
     })();
-    </script>
+  </script>
 </body>
 </html>
