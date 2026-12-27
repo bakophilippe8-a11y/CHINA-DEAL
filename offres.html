@@ -1,15 +1,14 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nos Offres — CHINA DEAL</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500;1,600&family=Montserrat:ital,wght@0,600;0,700;0,800;0,900;1,500;1,600&display=swap" rel="stylesheet" />
+  <title>Catalogue — CHINA DEAL</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
+<body data-page="offres">
   <!-- ================= TOP UTILITY BAR ================= -->
   <div class="top-bar">
     <div class="container top-bar-inner">
@@ -25,7 +24,7 @@
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
             <path d="m9 12 2 2 4-4"/>
           </svg>
-          Paiement à confirmer
+          Paiements non activés
         </span>
         <span class="top-item">
           <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -39,7 +38,7 @@
           <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.42 0-8 2.24-8 5v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1c0-2.76-3.58-5-8-5Z"/>
           </svg>
-          <span id="authHeaderLabel">Se connecter / S'inscrire</span>
+          <span id="authHeaderLabel">Compte client</span>
         </a>
         <span class="top-divider" aria-hidden="true"></span>
         <a class="cart-btn" href="panier.html" aria-label="Aller au panier">
@@ -76,7 +75,7 @@
             <span class="brand-china">CHINA</span>
             <span class="brand-deal">DEAL</span>
           </div>
-          <span class="brand-tagline">Achetez malin, vivez mieux..</span>
+          <span class="brand-tagline">Achetez malin, vivez mieux.</span>
         </div>
       </a>
 
@@ -139,7 +138,7 @@
           </a>
         </li>
         <li class="nav-sep" aria-hidden="true"></li>
-        <li><a href="offres.html" class="nav-link active">Nos Offres</a></li>
+        <li><a href="offres.html" class="nav-link active" aria-current="page">Catalogue</a></li>
         <li class="nav-sep nav-sep-faint" aria-hidden="true"></li>
         <li><a href="a-propos.html" class="nav-link">À Propos</a></li>
         <li class="nav-sep" aria-hidden="true"></li>
@@ -152,33 +151,34 @@
 
   <main class="container inner-main">
     <nav class="breadcrumb" aria-label="Fil d'Ariane">
-      <a href="index.html">Accueil</a><span>/</span><span class="current">Nos Offres</span>
+      <a href="index.html">Accueil</a><span>/</span><span class="current">Catalogue</span>
     </nav>
     <section class="page-hero">
       <div>
-        <h1>Nos <span>Offres</span> du moment</h1>
-        <p>Qualité &bull; Style &bull; Prix imbattables livrés partout au Burkina Faso.</p>
+        <h1>Notre <span>catalogue</span></h1>
+        <p>Les références sont publiées après vérification.</p>
       </div>
       <a href="categories.html" class="btn-gold-pill">Toutes les catégories &rarr;</a>
     </section>
     <div class="toolbar-row">
       <div class="filter-pills" id="offerFilters"></div>
       <select id="offerSort" class="sort-select" aria-label="Trier les produits">
-        <option value="default">Tri : Populaires</option>
+        <option value="default">Ordre du catalogue</option>
         <option value="asc">Prix croissant</option>
         <option value="desc">Prix décroissant</option>
       </select>
     </div>
     <section class="products-grid" id="offersGrid"></section>
+    <noscript><p class="service-note">JavaScript est nécessaire pour afficher le catalogue et le panier. Les pages d’information restent accessibles.</p></noscript>
   </main>
 
   <footer class="inner-footer">
     <div class="container inner-footer-inner">
-      <div><strong>CHINA DEAL</strong> — Achetez malin, vivez mieux.. &copy; 2026 Burkina Faso</div>
+      <div><strong>CHINA DEAL</strong> — Achetez malin, vivez mieux. &copy; 2026 Burkina Faso</div>
       <div class="inner-footer-links">
         <a href="index.html">Accueil</a>
         <a href="categories.html">Catégories</a>
-        <a href="offres.html">Nos Offres</a>
+        <a href="offres.html">Catalogue</a>
         <a href="a-propos.html">À Propos</a>
         <a href="faq.html">FAQ</a>
         <a href="contact.html">Contact</a>
@@ -186,47 +186,9 @@
     </div>
   </footer>
   <script src="data.js"></script>
+  <script src="catalogue.js"></script>
   <script src="script.js"></script>
-  <script>
-    (() => {
-      const api = window.CHINADEAL;
-      const filtersEl = document.getElementById('offerFilters');
-      const gridEl = document.getElementById('offersGrid');
-      const sortEl = document.getElementById('offerSort');
-      let selectedSlug = 'all';
+  <script src="pages.js"></script>
 
-      function renderFilters() {
-        filtersEl.innerHTML = [
-          `<button class="filter-pill ${selectedSlug === 'all' ? 'active' : ''}" data-slug="all" type="button">Tout voir (${api.CATALOG.length})</button>`,
-          ...api.CATEGORIES.map((c) => {
-            const count = api.CATALOG.filter((p) => p.categorySlug === c.slug).length;
-            return `<button class="filter-pill ${selectedSlug === c.slug ? 'active' : ''}" data-slug="${c.slug}" type="button">${c.name} (${count})</button>`;
-          })
-        ].join('');
-      }
-
-      function renderProducts() {
-        let items = selectedSlug === 'all'
-          ? [...api.CATALOG]
-          : api.CATALOG.filter((p) => p.categorySlug === selectedSlug);
-        if (sortEl.value === 'asc') items.sort((a, b) => a.price - b.price);
-        if (sortEl.value === 'desc') items.sort((a, b) => b.price - a.price);
-        gridEl.innerHTML = items.length
-          ? items.map(api.renderProductCard).join('')
-          : '<div class="empty-state"><h2>Catalogue en préparation</h2><p>Aucun produit n’est publié pour le moment. Les références, prix et disponibilités seront affichés après vérification auprès des fournisseurs.</p><a href="categories.html" class="btn-gold-pill">Voir les catégories</a></div>';
-      }
-
-      filtersEl.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-slug]');
-        if (!btn) return;
-        selectedSlug = btn.dataset.slug;
-        renderFilters();
-        renderProducts();
-      });
-      sortEl.addEventListener('change', renderProducts);
-      renderFilters();
-      renderProducts();
-    })();
-    </script>
 </body>
 </html>

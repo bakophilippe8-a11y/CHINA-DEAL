@@ -1,0 +1,31 @@
+// Local development server. Production hosting should supply HTTP security headers.
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = __dirname;
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const allowed = new Set(['index.html', 'a-propos.html', 'categorie.html', 'categories.html',
+  'connexion.html', 'contact.html', 'faq.html', 'offres.html', 'panier.html', 'produit.html',
+  'recherche.html', 'data.js', 'catalogue.js', 'script.js', 'pages.js', 'styles.css',
+  'assets/marketplace.svg', 'assets/favicon.svg']);
+const server = http.createServer((req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+  if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405, { Allow: 'GET, HEAD' }); res.end(); return; }
+  let name;
+  try { name = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/^\//, '') || 'index.html'; }
+  catch { res.writeHead(400); res.end(); return; }
+  if (!allowed.has(name)) { res.writeHead(404); res.end('Not found'); return; }
+  fs.readFile(path.join(root, name), (error, content) => {
+    if (error) { res.writeHead(500); res.end('Erreur de lecture'); return; }
+    res.writeHead(200, { 'Content-Type': types[path.extname(name)] });
+    res.end(req.method === 'HEAD' ? undefined : content);
+  });
+});
+module.exports = server;
+if (require.main === module) {
+  const port = Number(process.env.PORT || 4173);
+  server.listen(port, '127.0.0.1', () => console.log('CHINA DEAL : http://127.0.0.1:' + port));
+}

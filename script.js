@@ -1,83 +1,66 @@
 (() => {
   'use strict';
+  const domain = window.ChinaDealDomain;
+  let storage = null;
+  try { storage = window.localStorage; } catch { /* Storage may be blocked. */ }
+  const cart = domain.createCartStore(storage);
+  const catalog = domain.createCatalogRepository();
 
-  const api = window.CHINADEAL;
-  if (api) {
-    api.updateCartBadge();
-    api.syncAuthLink();
+  function updateBadge() {
+    const count = cart.read().reduce((sum, item) => sum + item.qty, 0);
+    document.querySelectorAll('.cart-badge').forEach((badge) => { badge.textContent = String(count); });
   }
-
-  // Global search form redirects to recherche.html?q=...
-  const searchForm = document.getElementById('searchForm');
-  const searchInput = document.getElementById('searchInput');
-  if (searchForm && searchInput) {
-    searchForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const query = searchInput.value.trim();
-      window.location.href = query
-        ? `recherche.html?q=${encodeURIComponent(query)}`
-        : 'offres.html';
-    });
+  function notify(message) {
+    let toast = document.getElementById('toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'toast';
+      toast.className = 'toast';
+      toast.setAttribute('role', 'status');
+      document.body.append(toast);
+    }
+    toast.textContent = message;
+    toast.hidden = false;
+    clearTimeout(notify.timer);
+    notify.timer = setTimeout(() => { toast.hidden = true; }, 3000);
   }
-
-  // Global delegate for "Ajouter au panier" buttons on catalog/product pages
-  document.addEventListener('click', (e) => {
-    const addBtn = e.target.closest('[data-add-id]');
-    if (addBtn && api) {
-      e.preventDefault();
-      const qty = Number(addBtn.dataset.qty || 1);
-      api.addToCart(Number(addBtn.dataset.addId), qty);
+  function addToCart(product, qty = 1) {
+    if (!product || !domain.validateProduct(product)) return;
+    const previous = cart.read().find((item) => item.id === product.id)?.qty || 0;
+    if (previous >= domain.MAX_QUANTITY) {
+      notify('Quantité maximale atteinte dans le panier local.');
+      return;
     }
-  });
+    cart.add(product.id, qty);
+    updateBadge();
+    notify(cart.persistent() ? 'Sélection ajoutée au panier.' : 'Ajout temporaire au panier sur cette page.');
+  }
+  window.ChinaDeal = { domain, catalog, cart, updateBadge, notify, addToCart };
+  updateBadge();
+  window.addEventListener('storage', updateBadge);
 
-  // Homepage Carousel (only runs if slider exists)
-  const heroSlider = document.getElementById('heroSlider');
-  if (heroSlider) {
-    const slides = Array.from(heroSlider.querySelectorAll('.hero-slide'));
-    const dots = Array.from(document.querySelectorAll('#sliderDots .dot'));
-    const sliderPrev = document.getElementById('sliderPrev');
-    const sliderNext = document.getElementById('sliderNext');
-    let currentSlide = 0;
-    let sliderTimer = null;
-
-    function goToSlide(index) {
-      currentSlide = (index + slides.length) % slides.length;
-      slides.forEach((slide, i) => slide.classList.toggle('active', i === currentSlide));
-      dots.forEach((dot, i) => dot.classList.toggle('active', i === currentSlide));
-    }
-
-    function startAutoSlide() {
-      stopAutoSlide();
-      sliderTimer = setInterval(() => goToSlide(currentSlide + 1), 6000);
-    }
-
-    function stopAutoSlide() {
-      if (sliderTimer) clearInterval(sliderTimer);
-    }
-
-    if (sliderPrev) {
-      sliderPrev.addEventListener('click', () => {
-        goToSlide(currentSlide - 1);
-        startAutoSlide();
+  // Keep inactive slides out of keyboard navigation. Rotation is user controlled.
+  const slider = document.getElementById('heroSlider');
+  if (slider) {
+    slider.classList.add('is-ready');
+    const slides = [...slider.querySelectorAll('.hero-slide')];
+    const dots = [...slider.querySelectorAll('.dot')];
+    let current = 0;
+    function show(index) {
+      current = (index + slides.length) % slides.length;
+      slides.forEach((slide, i) => {
+        slide.classList.toggle('active', i === current);
+        slide.inert = i !== current;
+        slide.setAttribute('aria-hidden', String(i !== current));
+      });
+      dots.forEach((dot, i) => {
+        dot.classList.toggle('active', i === current);
+        dot.setAttribute('aria-pressed', String(i === current));
       });
     }
-
-    if (sliderNext) {
-      sliderNext.addEventListener('click', () => {
-        goToSlide(currentSlide + 1);
-        startAutoSlide();
-      });
-    }
-
-    dots.forEach((dot) => {
-      dot.addEventListener('click', () => {
-        goToSlide(Number(dot.dataset.slide));
-        startAutoSlide();
-      });
-    });
-
-    heroSlider.addEventListener('mouseenter', stopAutoSlide);
-    heroSlider.addEventListener('mouseleave', startAutoSlide);
-    startAutoSlide();
+    slider.querySelector('#sliderPrev')?.addEventListener('click', () => show(current - 1));
+    slider.querySelector('#sliderNext')?.addEventListener('click', () => show(current + 1));
+    dots.forEach((dot, i) => dot.addEventListener('click', () => show(i)));
+    if (slides.length) show(0);
   }
 })();
