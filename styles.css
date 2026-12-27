@@ -266,7 +266,7 @@ a {
 .search-btn {
   width: 60px;
   background: var(--gold);
-  color: #ffffff;
+  color: #0e0e0e;
   border-radius: 0 10px 10px 0;
   display: inline-flex;
   align-items: center;
@@ -635,24 +635,36 @@ a {
 /* Slider dots */
 .slider-dots {
   position: absolute;
-  bottom: 12px;
+  bottom: 6px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 4;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
 }
 
+/* 24x24 target for keyboard and touch; the visual indicator is drawn via ::after. */
 .dot {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+}
+
+.dot::after {
+  content: "";
   width: 10px;
   height: 10px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.72);
-  transition: all 0.2s ease;
+  transition: width 0.2s ease, background 0.2s ease;
 }
 
-.dot.active {
+.dot.active::after {
   width: 24px;
   background: var(--gold);
 }
@@ -2123,6 +2135,24 @@ button.categories-trigger[aria-expanded="true"] .icon-chevron-down { transform: 
 .filter-pill {
   display: inline-flex;
   align-items: center;
+}
+
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: #0e0e0e;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 14px;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
 }
 
 :focus-visible {

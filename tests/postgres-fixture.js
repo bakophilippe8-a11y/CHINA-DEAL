@@ -7,7 +7,10 @@ async function createTestStore() {
   const db = new PGlite();
   try {
     await db.exec('CREATE ROLE anon; CREATE ROLE authenticated;');
-    await db.exec(fs.readFileSync(path.join(__dirname, '../db/migrations/001_accounts.sql'), 'utf8'));
+    const dir = path.join(__dirname, '../db/migrations');
+    for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
+      await db.exec(fs.readFileSync(path.join(dir, file), 'utf8'));
+    }
     return createPostgresAccounts({ query: db.query.bind(db), end: () => db.close() });
   } catch (error) { await db.close(); throw error; }
 }

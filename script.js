@@ -39,16 +39,18 @@
   updateBadge();
   window.addEventListener('storage', updateBadge);
 
-  // Keep a normal directory link as the no-JavaScript fallback.
+  // Preserve the directory link inside <noscript> when JavaScript is disabled.
   const triggerLink = document.querySelector('.categories-trigger');
   if (triggerLink) {
+    const fallback = document.createElement('noscript');
+    fallback.append(triggerLink.cloneNode(true));
     const button = document.createElement('button');
     button.type = 'button';
     button.className = triggerLink.className;
     button.append(...triggerLink.childNodes);
     button.setAttribute('aria-controls', 'categoryMenu');
     button.setAttribute('aria-expanded', 'false');
-    triggerLink.replaceWith(button);
+    triggerLink.replaceWith(fallback, button);
     const menu = document.createElement('div');
     menu.id = 'categoryMenu';
     menu.className = 'category-menu';

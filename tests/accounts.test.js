@@ -77,3 +77,37 @@ test('profile update, phone verification by password, logout and login', async (
   assert.equal((await call('/api/login', 'POST', { phone: profile.phone, password })).status, 401);
   assert.equal((await call('/api/login', 'POST', { phone: changed.phone, password })).status, 200);
 });
+test('security headers, cache policy, robots.txt and sitemap.xml', async () => {
+  const home = await fetch(origin + '/');
+  assert.equal(home.headers.get('x-frame-options'), 'DENY');
+  assert.equal(home.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(home.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.equal(home.headers.get('cache-control'), 'no-cache');
+  const css = await fetch(origin + '/styles.css');
+  assert.equal(css.headers.get('cache-control'), 'public, max-age=300');
+  const robots = await fetch(origin + '/robots.txt');
+  assert.equal(robots.status, 200);
+  assert.match(await robots.text(), /Disallow: \/api\//);
+  const sitemap = await fetch(origin + '/sitemap.xml');
+  assert.equal(sitemap.status, 200);
+  const xml = await sitemap.text();
+  assert.match(xml, /<loc>http:\/\/127\.0\.0\.1:\d+\/<\/loc>/);
+  assert.match(xml, /connexion\.html/);
+  assert.equal((await fetch(origin + '/.env')).status, 404);
+});
+test('oversized request bodies return 413', async () => {
+  const response = await fetch(origin + '/api/login', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: '00000002', password: 'x'.repeat(9000) })
+  });
+  assert.equal(response.status, 413);
+});
+test('per-phone rate limit blocks repeated login attempts in PostgreSQL', async () => {
+  const phone = '99999999';
+  for (let i = 0; i < 10; i++) {
+    const r = await call('/api/login', 'POST', { phone, password: 'wrong-password' });
+    assert.equal(r.status, 401);
+  }
+  assert.equal((await call('/api/login', 'POST', { phone, password: 'wrong-password' })).status, 429);
+});

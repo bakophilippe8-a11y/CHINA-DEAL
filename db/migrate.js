@@ -7,10 +7,14 @@ async function main() {
   let client;
   try {
     client = await pool.connect();
+    const dir = path.join(__dirname, 'migrations');
+    const files = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
     await client.query('BEGIN');
-    await client.query(fs.readFileSync(path.join(__dirname, 'migrations/001_accounts.sql'), 'utf8'));
+    for (const file of files) {
+      await client.query(fs.readFileSync(path.join(dir, file), 'utf8'));
+    }
     await client.query('COMMIT');
-    console.log('Migration des comptes appliquée.');
+    console.log('Migrations appliquées : ' + files.join(', '));
   } catch {
     if (client) await client.query('ROLLBACK').catch(() => {});
     throw Error('Migration impossible. Vérifie la connexion privée et les droits du propriétaire.');

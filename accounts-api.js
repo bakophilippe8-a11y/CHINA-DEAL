@@ -1,5 +1,11 @@
 const { SESSION_MS } = require('./accounts.js');
 const COOKIE = 'china_deal_session';
+const WINDOW_MS = 15 * 60 * 1000;
+const IP_LIMIT = 200;
+const PHONE_LIMIT = 10;
+const MAX_BODY = 8192;
+const MAX_DRAIN = MAX_BODY + 65536;
+const TRUST_PROXY = process.env.CHINA_DEAL_TRUST_PROXY === '1';
 
 function createAccountApi(accountStore) {
   let accounts = accountStore;
@@ -28,26 +34,64 @@ function createAccountApi(accountStore) {
     const expected = configuredOrigin || 'http://' + req.headers.host;
     return permittedHost(req) && req.headers.origin === expected;
   }
-  function limited(req) {
+  function clientIp(req) {
+    if (TRUST_PROXY) {
+      const first = (req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+      if (/^[0-9a-fA-F.:]{3,45}$/.test(first)) return first;
+    }
+    return req.socket.remoteAddress || 'unknown';
+  }
+  function memoryHit(key) {
     const now = Date.now();
-    for (const [key, entry] of attempts) if (entry.until <= now) attempts.delete(key);
-    const key = req.socket.remoteAddress || 'unknown';
-    const entry = attempts.get(key) || { count: 0, until: now + 15 * 60 * 1000 };
+    for (const [entryKey, entry] of attempts) if (entry.until <= now) attempts.delete(entryKey);
+    const entry = attempts.get(key) || { count: 0, until: now + WINDOW_MS };
     entry.count++;
     attempts.set(key, entry);
-    return entry.count > 30;
+    return entry.count > (key.startsWith('phone:') ? PHONE_LIMIT : IP_LIMIT);
+  }
+  async function limited(store, req, input, pathname) {
+    const ipKey = 'ip:' + clientIp(req);
+    let blocked = typeof store.hitLimit === 'function'
+      ? await store.hitLimit(ipKey, WINDOW_MS, IP_LIMIT)
+      : memoryHit(ipKey);
+    if (['/api/register', '/api/login'].includes(pathname) && input && typeof input.phone === 'string') {
+      const phone = input.phone.replace(/[\s().-]/g, '');
+      if (phone && phone.length <= 40) {
+        const phoneKey = 'phone:' + phone;
+        const hit = typeof store.hitLimit === 'function'
+          ? await store.hitLimit(phoneKey, WINDOW_MS, PHONE_LIMIT)
+          : memoryHit(phoneKey);
+        if (hit) blocked = true;
+      }
+    }
+    return blocked;
   }
   async function body(req) {
-    if (!(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) throw Error('body');
+    if (!(req.headers['content-type'] || '').toLowerCase().startsWith('application/json'))
+      throw Object.assign(Error('body'), { code: 'invalid' });
     let size = 0;
+    let overflow = false;
     const chunks = [];
     for await (const chunk of req) {
       size += chunk.length;
-      if (size <= 8192) chunks.push(chunk);
+      if (size > MAX_BODY) {
+        // Stop buffering immediately; drain a bounded amount so a 413 can be sent cleanly.
+        if (size > MAX_DRAIN) {
+          req.destroy();
+          throw Object.assign(Error('too_large'), { code: 'too_large' });
+        }
+        chunks.length = 0;
+        overflow = true;
+        continue;
+      }
+      if (!overflow) chunks.push(chunk);
     }
-    if (size > 8192) throw Error('body');
-    const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('body');
+    if (overflow) throw Object.assign(Error('too_large'), { code: 'too_large' });
+    let value;
+    try { value = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+    catch { throw Object.assign(Error('body'), { code: 'invalid' }); }
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      throw Object.assign(Error('body'), { code: 'invalid' });
     return value;
   }
   async function handle(req, res, pathname) {
@@ -57,15 +101,18 @@ function createAccountApi(accountStore) {
     if (!routes[pathname]) return respond(res, 404, { error: 'Route inconnue.' });
     if (req.method !== routes[pathname]) return respond(res, 405, { error: 'Méthode refusée.' });
     if (req.method !== 'GET' && !originAllowed(req)) return respond(res, 403, { error: 'Origine refusée.' });
-    if (['/api/register', '/api/login'].includes(pathname) && limited(req))
-      return respond(res, 429, { error: 'Trop de tentatives. Réessaie plus tard.' });
     let input;
     if (req.method !== 'GET') {
       try { input = await body(req); }
-      catch { return respond(res, 400, { error: 'Requête invalide.' }); }
+      catch (error) {
+        if (error.code === 'too_large') return respond(res, 413, { error: 'Requête trop volumineuse.' });
+        return respond(res, 400, { error: 'Requête invalide.' });
+      }
     }
     try {
       const db = store();
+      if (await limited(db, req, input, pathname))
+        return respond(res, 429, { error: 'Trop de tentatives. Réessaie plus tard.' });
       const token = cookieValue(req);
       if (pathname === '/api/session') return respond(res, 200, { profile: db.publicProfile(await db.current(token)) });
       if (pathname === '/api/register') {

@@ -7,11 +7,14 @@ const { Writable } = require('node:stream');
 const { createPool } = require('../postgres-accounts');
 const envFile = path.join(__dirname, '..', '.env');
 
-function connectionUrl(password) {
+function connectionUrl(password,
+  project = process.env.CHINA_DEAL_SUPABASE_PROJECT,
+  host = process.env.CHINA_DEAL_SUPABASE_HOST) {
   if (typeof password !== 'string' || !password.length || /[\r\n]/.test(password)) throw Error('Mot de passe invalide.');
+  if (!project || !/^[a-z0-9]+$/.test(project)) throw Error('CHINA_DEAL_SUPABASE_PROJECT est requis.');
+  if (!host || !/^[a-z0-9.-]+$/.test(host)) throw Error('CHINA_DEAL_SUPABASE_HOST est requis.');
   const encoded = encodeURIComponent(password).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
-  return 'postgresql://postgres.zmfagdzlbnsuxidzilhi:' + encoded +
-    '@aws-1-eu-west-1.pooler.supabase.com:5432/postgres';
+  return 'postgresql://postgres.' + project + ':' + encoded + '@' + host + ':5432/postgres';
 }
 
 function replaceConnection(content, url) {
@@ -51,8 +54,12 @@ async function main() {
     return;
   }
   const original = fs.existsSync(envFile) ? fs.readFileSync(envFile, 'utf8') : '';
-  process.stderr.write('Projet CHINA DEAL zmfagdzlbnsuxidzilhi\n');
-  const url = connectionUrl(await readPassword());
+  const project = process.env.CHINA_DEAL_SUPABASE_PROJECT;
+  const host = process.env.CHINA_DEAL_SUPABASE_HOST;
+  if (!project || !/^[a-z0-9]+$/.test(project)) throw Error('CHINA_DEAL_SUPABASE_PROJECT est requis.');
+  if (!host || !/^[a-z0-9.-]+$/.test(host)) throw Error('CHINA_DEAL_SUPABASE_HOST est requis.');
+  process.stderr.write('Projet CHINA DEAL ' + project + '\n');
+  const url = connectionUrl(await readPassword(), project, host);
   process.env.CHINA_DEAL_DATABASE_URL = url;
   await verifyConnection();
   const current = fs.existsSync(envFile) ? fs.readFileSync(envFile, 'utf8') : '';

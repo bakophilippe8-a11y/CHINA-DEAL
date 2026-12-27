@@ -13,7 +13,7 @@ Les responsabilités ci-dessous comprennent les extensions nécessaires à une o
 | Domaine | Responsabilité |
 | --- | --- |
 | Catalogue | Un adaptateur HTTP remplace le dépôt statique. Le serveur renvoie uniquement les références publiées et valide les catégories et prix. Les erreurs réseau doivent remonter à l’interface. |
-| Identité | Le service local établit une session côté serveur et vérifie l’origine des mutations. Ajouter la vérification du téléphone, la récupération et les autorisations du personnel avant la mise en ligne. |
+| Identité | Le service serveur établit une session et vérifie l’origine des mutations, avec limitation de débit partagée dans `china_deal_private.rate_limits`. Ajouter la vérification du téléphone, la récupération et les autorisations du personnel avant la mise en ligne. |
 | Panier | La sélection locale peut être importée après authentification. Le serveur vérifie les références et calcule les montants à partir de ses propres données. |
 | Commandes | Une API crée une commande après validation des conditions par le client. Elle conserve les montants confirmés, les transitions d’état et une clé d’idempotence. |
 | Paiements | Un adaptateur du prestataire crée une demande depuis le serveur. Le statut est confirmé par une notification authentifiée et dédupliquée. Le retour du navigateur ne suffit pas à confirmer un paiement. |

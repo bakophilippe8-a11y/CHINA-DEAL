@@ -26,8 +26,11 @@ function createPostgresAccounts(pool = createPool()) {
   const one = async (sql, args) => (await pool.query(sql, args)).rows[0] || null;
   const clients = 'china_deal_private.clients';
   const sessions = 'china_deal_private.sessions';
+  const limits = 'china_deal_private.rate_limits';
   async function issue(id) {
-    await pool.query('DELETE FROM ' + sessions + ' WHERE expires_at <= $1', [Date.now()]);
+    const now = Date.now();
+    await pool.query('DELETE FROM ' + sessions + ' WHERE expires_at <= $1', [now]);
+    await pool.query('DELETE FROM ' + limits + ' WHERE window_start < $1', [now - 24 * 60 * 60 * 1000]);
     const token = randomBytes(32).toString('hex');
     await pool.query('INSERT INTO ' + sessions + ' (token_hash, client_id, expires_at) VALUES ($1,$2,$3)',
       [hashToken(token), id, Date.now() + SESSION_MS]);
@@ -38,8 +41,16 @@ function createPostgresAccounts(pool = createPool()) {
     return one('SELECT c.* FROM ' + clients + ' c JOIN ' + sessions +
       ' s ON s.client_id=c.id WHERE s.token_hash=$1 AND s.expires_at>$2', [hashToken(token), Date.now()]);
   }
+  async function hitLimit(key, windowMs, limit) {
+    const now = Date.now();
+    const row = await one('INSERT INTO ' + limits + ' AS rl (key, count, window_start) VALUES ($1, 1, $2) ' +
+      'ON CONFLICT (key) DO UPDATE SET count = CASE WHEN rl.window_start <= $3 THEN 1 ELSE rl.count + 1 END, ' +
+      'window_start = CASE WHEN rl.window_start <= $3 THEN $2 ELSE rl.window_start END RETURNING count',
+      [String(key).slice(0, 120), now, now - windowMs]);
+    return Number(row.count) > limit;
+  }
   return {
-    publicProfile, current,
+    publicProfile, current, hitLimit,
     async register(input, password) {
       const p = validateProfile(input);
       if (!p || !validPassword(password)) return { error: 'invalid' };

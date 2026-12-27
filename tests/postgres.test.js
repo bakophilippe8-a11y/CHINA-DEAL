@@ -9,14 +9,17 @@ test('PostgreSQL migration, private access and account lifecycle', async () => {
   const db = new PGlite();
   try {
     await db.exec('CREATE ROLE anon; CREATE ROLE authenticated;');
-    const migration = fs.readFileSync(path.join(__dirname, '../db/migrations/001_accounts.sql'), 'utf8');
-    await db.exec(migration);
-    await db.exec(migration);
+    const dir = path.join(__dirname, '../db/migrations');
+    const migrations = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()
+      .map((f) => fs.readFileSync(path.join(dir, f), 'utf8'));
+    for (const sql of migrations) { await db.exec(sql); await db.exec(sql); }
     const permissions = (await db.query(`SELECT
       has_schema_privilege('anon','china_deal_private','USAGE') AS anon,
       has_table_privilege('authenticated','china_deal_private.clients','SELECT') AS authenticated,
-      (SELECT relrowsecurity FROM pg_class WHERE oid='china_deal_private.clients'::regclass) AS rls`)).rows[0];
-    assert.deepEqual(permissions, { anon: false, authenticated: false, rls: true });
+      (SELECT relrowsecurity FROM pg_class WHERE oid='china_deal_private.clients'::regclass) AS rls,
+      has_table_privilege('authenticated','china_deal_private.rate_limits','SELECT') AS limits_access,
+      (SELECT relrowsecurity FROM pg_class WHERE oid='china_deal_private.rate_limits'::regclass) AS limits_rls`)).rows[0];
+    assert.deepEqual(permissions, { anon: false, authenticated: false, rls: true, limits_access: false, limits_rls: true });
     const store = createPostgresAccounts({ query: db.query.bind(db), end: () => db.close() });
     const profile = { lastName: 'TEST_NOM', firstName: 'TEST_PRENOM', phone: '00000000',
       city: 'Kadi', neighborhood: 'TEST_QUARTIER', address: '' };
@@ -30,6 +33,9 @@ test('PostgreSQL migration, private access and account lifecycle', async () => {
     const updated = await store.update(registered.token, { ...profile, neighborhood: 'TEST_QUARTIER_2' });
     assert.equal(updated.profile.neighborhood, 'TEST_QUARTIER_2');
     assert.equal((await store.listClients())[0].quartier, 'TEST_QUARTIER_2');
+    assert.equal(await store.hitLimit('test:cle', 60000, 2), false);
+    assert.equal(await store.hitLimit('test:cle', 60000, 2), false);
+    assert.equal(await store.hitLimit('test:cle', 60000, 2), true);
     await store.logout(registered.token);
     assert.equal(await store.current(registered.token), null);
   } finally { await db.close(); }

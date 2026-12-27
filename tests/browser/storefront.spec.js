@@ -205,3 +205,21 @@ test('catalogue fields are rendered as text', async ({ page }) => {
   await expect(page.locator('.detail-info h1')).toHaveText('<img src=x onerror=alert(1)>');
   await expect(page.locator('.detail-info img, .detail-info script')).toHaveCount(0);
 });
+test('skip link, footer, contrast and carousel targets are accessible', async ({ page }) => {
+  for (const name of pages) {
+    await page.goto('/' + name + '.html');
+    await expect(page.locator('.skip-link')).toHaveAttribute('href', '#contenu');
+    await expect(page.locator('main#contenu')).toHaveCount(1);
+    await expect(page.locator('footer')).toBeVisible();
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /.+/);
+    await expect(page.locator('.bf-flag')).toHaveAttribute('role', 'img');
+  }
+  await page.goto('/');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.skip-link')).toBeFocused();
+  const dot = await page.locator('.dot').first().boundingBox();
+  expect(dot.width).toBeGreaterThanOrEqual(24);
+  expect(dot.height).toBeGreaterThanOrEqual(24);
+  const searchColor = await page.locator('.search-btn').evaluate((node) => getComputedStyle(node).color);
+  expect(searchColor).toBe('rgb(14, 14, 14)');
+});
