@@ -15,7 +15,7 @@ Ouvrir http://127.0.0.1:4173. La variable `PORT` permet de changer le port. Gard
 
 ## Comptes clients
 
-Depuis « Compte client », choisir « Inscription » et renseigner nom, prénom, téléphone, ville, quartier et adresse facultative. La ville et le quartier sont libres. Un numéro local de huit chiffres est normalisé avec l’indicatif +226. Le téléphone et le mot de passe permettent ensuite de se connecter.
+Depuis « Connexion ou inscription », choisir « Inscription » pour créer un compte ou « Connexion » pour accéder à un compte existant. Renseigner nom, prénom, téléphone, ville, quartier et adresse facultative. La ville et le quartier sont libres. Un numéro local de huit chiffres est normalisé avec l’indicatif +226. Le téléphone et le mot de passe permettent ensuite de se connecter.
 
 Les profils sont enregistrés uniquement dans PostgreSQL Supabase. Sans connexion configurée, le service des comptes est indisponible. Suivre [la procédure de connexion](docs/SUPABASE.md). Un opérateur autorisé peut consulter les coordonnées avec `npm run clients` sur un serveur configuré. Protéger ce terminal et la base, qui contiennent des données personnelles.
 

@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Compte client — CHINA DEAL</title>
+  <title>Connexion ou inscription — CHINA DEAL</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body data-page="connexion">
@@ -38,7 +38,7 @@
           <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.42 0-8 2.24-8 5v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1c0-2.76-3.58-5-8-5Z"/>
           </svg>
-          <span id="authHeaderLabel">Compte client</span>
+          <span id="authHeaderLabel">Connexion ou inscription</span>
         </a>
         <span class="top-divider" aria-hidden="true"></span>
         <a class="cart-btn" href="panier.html" aria-label="Aller au panier">
@@ -150,26 +150,27 @@
   </nav>
 
   <main class="container inner-main">
-    <nav class="breadcrumb" aria-label="Fil d’Ariane"><a href="index.html">Accueil</a><span>/</span><span class="current">Compte client</span></nav>
+    <nav class="breadcrumb" aria-label="Fil d’Ariane"><a href="index.html">Accueil</a><span>/</span><span class="current">Connexion ou inscription</span></nav>
     <div class="auth-page-wrap">
-      <div class="auth-page-header"><h1>Compte client</h1><p>Inscription, connexion et informations de votre profil.</p></div>
+      <div class="auth-page-header"><h1>Connexion ou inscription</h1><p>Inscription, connexion et informations de votre profil.</p></div>
       <div class="auth-page-body">
-        <p id="accountStatus" class="account-feedback" role="status">Chargement du service des comptes…</p>
-        <div id="accountGuest" hidden>
+        <p id="accountStatus" class="account-feedback" role="status" aria-live="polite">Vérification du service des comptes…</p>
+        <div id="accountGuest">
           <div class="account-tabs" aria-label="Accès au compte">
             <button type="button" id="showLogin" aria-pressed="true">Connexion</button>
             <button type="button" id="showRegister" aria-pressed="false">Inscription</button>
           </div>
+          <p id="accountChoiceHint" class="service-note">Déjà inscrit ? Connectez-vous avec votre téléphone et votre mot de passe.</p>
           <form id="loginForm" class="stack-form">
             <label class="field">Téléphone <input name="phone" type="tel" autocomplete="username" required maxlength="40" placeholder="+226"></label>
             <label class="field">Mot de passe <input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
-            <button class="btn-gold-pill" type="submit">Se connecter</button>
+            <button class="btn-gold-pill" type="submit" disabled>Se connecter</button>
           </form>
           <form id="registerForm" class="stack-form" hidden>
             <div class="profile-fields"></div>
             <label class="field">Mot de passe <input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label>
             <p class="service-note">Au moins 10 caractères. Le téléphone sert d’identifiant de connexion.</p>
-            <button class="btn-gold-pill" type="submit">Créer mon compte</button>
+            <button class="btn-gold-pill" type="submit" disabled>Créer mon compte</button>
           </form>
         </div>
         <div id="accountMember" hidden>

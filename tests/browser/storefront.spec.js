@@ -96,7 +96,7 @@ test('shared navigation stays aligned between home and catalogue', async ({ page
   await page.locator('#categoryMenu').getByRole('link', { name: 'Chaussures' }).click();
   await expect(page.locator('#catTitle')).toHaveText('Chaussures');
 });
-test('account service errors show a retry without exposing forms', async ({ page }) => {
+test('account service errors keep choices visible and disable submission until retry', async ({ page }) => {
   let fail = true;
   await page.route('**/api/session', async (route) => {
     if (fail) await route.fulfill({ status: 503, json: { error: 'Service indisponible.' } });
@@ -104,10 +104,13 @@ test('account service errors show a retry without exposing forms', async ({ page
   });
   await page.goto('/connexion.html');
   await expect(page.getByText('Service indisponible.')).toBeVisible();
-  await expect(page.locator('#accountGuest')).toBeHidden();
+  await expect(page.locator('#accountGuest')).toBeVisible();
+  await page.getByRole('button', { name: 'Inscription' }).click();
+  await expect(page.getByRole('button', { name: 'Créer mon compte' })).toBeDisabled();
   fail = false;
   await page.getByRole('button', { name: 'Réessayer' }).click();
   await expect(page.getByRole('button', { name: 'Inscription' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Créer mon compte' })).toBeEnabled();
 });
 test('account registration, profile, logout and login persist', async ({ page }) => {
   await page.goto('/connexion.html');

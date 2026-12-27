@@ -9,6 +9,7 @@
   const profileForm = byId('profileForm');
   const retry = byId('accountRetry');
   let current = null;
+  let available = false;
   const fields = ['lastName', 'firstName', 'phone', 'city', 'neighborhood', 'address'];
   document.querySelectorAll('.profile-fields').forEach((target) => {
     target.append(byId('profileFieldsTemplate').content.cloneNode(true));
@@ -22,6 +23,7 @@
     try {
       response = await fetch(url, {
         method, credentials: 'same-origin', cache: 'no-store',
+        signal: AbortSignal.timeout(method === 'GET' ? 10000 : 30000),
         ...(data ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {})
       });
     } catch { throw Error('Service des comptes inaccessible. Réessaie plus tard.'); }
@@ -31,12 +33,21 @@
     if (!response.ok) throw Error(result.error || 'Une erreur est survenue.');
     return result;
   }
+  function setAvailable(value) {
+    available = value;
+    [login, register, profileForm].forEach((form) => {
+      form.querySelector('button[type="submit"]').disabled = !value;
+    });
+  }
   function tab(isRegister) {
     login.hidden = isRegister;
     register.hidden = !isRegister;
     byId('showLogin').setAttribute('aria-pressed', String(!isRegister));
     byId('showRegister').setAttribute('aria-pressed', String(isRegister));
-    message('');
+    byId('accountChoiceHint').textContent = isRegister
+      ? 'Pas encore de compte ? Renseignez vos informations pour vous inscrire.'
+      : 'Déjà inscrit ? Connectez-vous avec votre téléphone et votre mot de passe.';
+    if (available) message('');
   }
   function phoneChanged() {
     const changed = Boolean(current && profileForm.elements.phone.value.trim() !== current.phone);
@@ -61,11 +72,14 @@
   }
   async function load() {
     retry.hidden = true;
-    guest.hidden = member.hidden = true;
-    message('Chargement du service des comptes…');
+    setAvailable(false);
+    guest.hidden = false;
+    member.hidden = true;
+    message('Vérification du service des comptes…');
     try {
       const result = await request('/api/session');
-      render(result.profile);
+      setAvailable(true);
+      if (result.profile) render(result.profile);
       message(result.profile && !result.profile.neighborhood ? 'Ajoute ton quartier pour compléter ton profil.' : '');
     } catch (error) {
       message(error.message, true);
@@ -75,6 +89,7 @@
   function bind(form, url, method, success) {
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
+      if (!available) return;
       const button = form.querySelector('button[type="submit"]');
       button.disabled = true;
       message('Enregistrement en cours…');
@@ -83,7 +98,7 @@
         render(result.profile);
         message(result.profile && !result.profile.neighborhood ? 'Ajoute ton quartier pour compléter ton profil.' : success);
       } catch (error) { message(error.message, true); }
-      finally { button.disabled = false; }
+      finally { button.disabled = !available; }
     });
   }
   byId('showLogin').addEventListener('click', () => tab(false));
