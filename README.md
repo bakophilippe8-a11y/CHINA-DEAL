@@ -17,6 +17,8 @@ Ouvrir http://127.0.0.1:4173. La variable `PORT` permet de changer le port. Gard
 
 Depuis « Connexion ou inscription », choisir « Inscription » pour créer un compte ou « Connexion » pour accéder à un compte existant. Renseigner nom, prénom, téléphone, ville, quartier et adresse facultative. La ville et le quartier sont libres. Un numéro local de huit chiffres est normalisé avec l’indicatif +226. Le téléphone et le mot de passe permettent ensuite de se connecter.
 
+Après une inscription ou une connexion réussie, le visiteur est redirigé vers l’accueil avec un message de bienvenue ; l’en-tête affiche « Mon compte · Prénom » sur toutes les pages, et « Connexion ou inscription » après déconnexion. Le prénom affiché est conservé uniquement dans `sessionStorage` de l’onglet, jamais dans `localStorage`.
+
 Les profils sont enregistrés uniquement dans PostgreSQL Supabase. Sans connexion configurée, le service des comptes est indisponible. Suivre [la procédure de connexion](docs/SUPABASE.md). Un opérateur autorisé peut consulter les coordonnées avec `npm run clients` sur un serveur configuré. Protéger ce terminal et la base, qui contiennent des données personnelles.
 
 Les mots de passe sont hachés avec scrypt. Les sessions utilisent des cookies HttpOnly et SameSite. Les tentatives sont limitées dans PostgreSQL (`china_deal_private.rate_limits`) : 200 requêtes par adresse IP et 10 tentatives de connexion ou d’inscription par numéro de téléphone sur 15 minutes. La vérification de possession du téléphone, la récupération du mot de passe et la gestion des droits d’un personnel distant restent à mettre en place avant une ouverture publique.

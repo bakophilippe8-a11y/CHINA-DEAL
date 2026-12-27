@@ -61,4 +61,10 @@ Le bouton « Toutes les catégories » ouvre et ferme un menu accessible au clav
 | Repli sans JavaScript du menu catégories supprimé par `replaceWith` | Lien conservé dans `<noscript>` |
 | Page d’accueil sans pied de page, `meta description` absentes, faute dans `categories.html`, `ROADMAP.md` obsolète | Pied de page ajouté, descriptions par page, textes et documentation corrigés |
 
-Vérifications : 16 tests Node réussis (`npm test`), 0 vulnérabilité (`npm audit`), 14 parcours Chromium réussis (`npm run test:browser`).
+## Parcours compte après fusion
+
+| Constat | Correction |
+| --- | --- |
+| Après inscription ou connexion, l'utilisateur restait sur `connexion.html` et l'en-tête affichait toujours « Connexion ou inscription » | Redirection vers l'accueil avec message de bienvenue, en-tête « Mon compte · Prénom » synchronisé sur toutes les pages via `sessionStorage`, réinitialisation à la déconnexion |
+
+Vérifications : 16 tests Node réussis (`npm test`), 0 vulnérabilité (`npm audit`), 15 parcours Chromium réussis (`npm run test:browser`).

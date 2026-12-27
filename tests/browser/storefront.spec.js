@@ -112,7 +112,7 @@ test('account service errors keep choices visible and disable submission until r
   await expect(page.getByRole('button', { name: 'Inscription' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Créer mon compte' })).toBeEnabled();
 });
-test('account registration, profile, logout and login persist', async ({ page }) => {
+test('account registration redirects home, header shows member, logout and login persist', async ({ page }) => {
   await page.goto('/connexion.html');
   await page.getByRole('button', { name: 'Inscription' }).click();
   const form = page.locator('#registerForm');
@@ -124,8 +124,10 @@ test('account registration, profile, logout and login persist', async ({ page })
   await form.locator('[name=address]').fill('TEST_ADRESSE');
   await form.locator('[name=password]').fill('test-password-123');
   await form.getByRole('button', { name: 'Créer mon compte' }).click();
-  await expect(page.getByText('Compte créé.')).toBeVisible();
-  await page.reload();
+  await expect(page).toHaveURL(/\/index\.html/);
+  await expect(page.locator('#authHeaderLabel')).toContainText('TEST_PRENOM');
+  await expect(page.getByRole('status')).toContainText('Bienvenue');
+  await page.goto('/connexion.html');
   await expect(page.locator('#profileForm [name=city]')).toHaveValue('Kadi');
   await expect(page.locator('#profileForm [name=neighborhood]')).toHaveValue('TEST_QUARTIER');
   await page.locator('#profileForm [name=city]').fill('Ouahigouya');
@@ -133,9 +135,13 @@ test('account registration, profile, logout and login persist', async ({ page })
   await expect(page.getByText('Profil enregistré.')).toBeVisible();
   await page.getByRole('button', { name: 'Se déconnecter' }).click();
   await expect(page.getByText('Vous êtes déconnecté.')).toBeVisible();
+  await expect(page.locator('#authHeaderLabel')).toHaveText('Connexion ou inscription');
   await page.locator('#loginForm [name=phone]').fill('00000000');
   await page.locator('#loginForm [name=password]').fill('test-password-123');
   await page.locator('#loginForm').getByRole('button', { name: 'Se connecter' }).click();
+  await expect(page).toHaveURL(/\/index\.html/);
+  await expect(page.locator('#authHeaderLabel')).toContainText('TEST_PRENOM');
+  await page.goto('/connexion.html');
   await expect(page.locator('#profileForm [name=city]')).toHaveValue('Ouahigouya');
 });
 test('stale cart entries are preserved until explicitly removed', async ({ page }) => {

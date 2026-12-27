@@ -39,6 +39,20 @@
   updateBadge();
   window.addEventListener('storage', updateBadge);
 
+  // Reflect the active session in the shared header on every page.
+  let accountName = '';
+  try { accountName = sessionStorage.getItem('china_deal_account_name') || ''; } catch { /* Storage may be blocked. */ }
+  const authLabel = document.getElementById('authHeaderLabel');
+  if (authLabel && accountName) authLabel.textContent = 'Mon compte · ' + accountName;
+  if (new URLSearchParams(window.location.search).has('bienvenue')) {
+    notify(accountName
+      ? 'Bienvenue ' + accountName + ' ! Votre compte est prêt.'
+      : 'Bienvenue sur CHINA DEAL ! Votre compte est prêt.');
+    const clean = new URL(window.location.href);
+    clean.searchParams.delete('bienvenue');
+    window.history.replaceState(null, '', clean);
+  }
+
   // Preserve the directory link inside <noscript> when JavaScript is disabled.
   const triggerLink = document.querySelector('.categories-trigger');
   if (triggerLink) {

@@ -8,6 +8,7 @@
   const register = byId('registerForm');
   const profileForm = byId('profileForm');
   const retry = byId('accountRetry');
+  const DISPLAY_KEY = 'china_deal_account_name';
   let current = null;
   let available = false;
   const fields = ['lastName', 'firstName', 'phone', 'city', 'neighborhood', 'address'];
@@ -55,8 +56,20 @@
     profileForm.elements.password.required = changed;
     if (!changed) profileForm.elements.password.value = '';
   }
+  function syncHeader(profile) {
+    const label = byId('authHeaderLabel');
+    const name = profile ? (profile.firstName || '') : '';
+    if (label) label.textContent = profile
+      ? (name ? 'Mon compte · ' + name : 'Mon compte')
+      : 'Connexion ou inscription';
+    try {
+      if (name) sessionStorage.setItem(DISPLAY_KEY, name);
+      else sessionStorage.removeItem(DISPLAY_KEY);
+    } catch { /* sessionStorage may be blocked. */ }
+  }
   function render(profile) {
     current = profile;
+    syncHeader(profile);
     guest.hidden = Boolean(profile);
     member.hidden = !profile;
     retry.hidden = true;
@@ -82,11 +95,12 @@
       if (result.profile) render(result.profile);
       message(result.profile && !result.profile.neighborhood ? 'Ajoute ton quartier pour compléter ton profil.' : '');
     } catch (error) {
+      syncHeader(null);
       message(error.message, true);
       retry.hidden = false;
     }
   }
-  function bind(form, url, method, success) {
+  function bind(form, url, method, success, redirectHome = false) {
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!available) return;
@@ -97,6 +111,7 @@
         const result = await request(url, method, Object.fromEntries(new FormData(form)));
         render(result.profile);
         message(result.profile && !result.profile.neighborhood ? 'Ajoute ton quartier pour compléter ton profil.' : success);
+        if (redirectHome) setTimeout(() => { window.location.href = 'index.html?bienvenue=1'; }, 350);
       } catch (error) { message(error.message, true); }
       finally { button.disabled = !available; }
     });
@@ -104,8 +119,8 @@
   byId('showLogin').addEventListener('click', () => tab(false));
   byId('showRegister').addEventListener('click', () => tab(true));
   profileForm.elements.phone.addEventListener('input', phoneChanged);
-  bind(login, '/api/login', 'POST', 'Connexion réussie.');
-  bind(register, '/api/register', 'POST', 'Compte créé.');
+  bind(login, '/api/login', 'POST', 'Connexion réussie.', true);
+  bind(register, '/api/register', 'POST', 'Compte créé.', true);
   bind(profileForm, '/api/profile', 'PUT', 'Profil enregistré.');
   byId('logoutBtn').addEventListener('click', async () => {
     const button = byId('logoutBtn');
