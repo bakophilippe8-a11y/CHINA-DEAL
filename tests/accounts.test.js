@@ -1,0 +1,70 @@
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'china-deal-accounts-'));
+process.env.CHINA_DEAL_DATA_DIR = dir;
+delete process.env.CHINA_DEAL_ORIGIN;
+const server = require('../server');
+const { normalizePhone, validateProfile, createAccounts } = require('../accounts');
+let origin;
+let sessionCookie;
+const profile = { lastName: 'TEST_NOM', firstName: 'TEST_PRENOM', phone: '00000000',
+  city: 'Kadi', address: 'TEST_ADRESSE' };
+const password = 'test-password-123';
+before(async () => {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  origin = 'http://127.0.0.1:' + server.address().port;
+});
+after(async () => {
+  await new Promise((resolve) => server.close(resolve));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+async function call(route, method = 'GET', data, cookie, customOrigin = origin) {
+  const response = await fetch(origin + route, { method, headers: {
+    ...(method !== 'GET' ? { Origin: customOrigin, 'Content-Type': 'application/json' } : {}),
+    ...(cookie ? { Cookie: cookie } : {})
+  }, ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
+  return { status: response.status, body: await response.json(), cookie: response.headers.get('set-cookie') };
+}
+test('phone and profile validation', () => {
+  assert.equal(normalizePhone('00 226 00000000'), '+22600000000');
+  assert.equal(normalizePhone('00000000'), '+22600000000');
+  assert.equal(normalizePhone('invalid'), null);
+  assert.equal(validateProfile({ ...profile, city: '' }), null);
+  assert.equal(validateProfile({ ...profile, address: '' }).address, '');
+});
+test('registration is persisted and session cookie is protected', async () => {
+  const r = await call('/api/register', 'POST', { ...profile, password });
+  assert.equal(r.status, 201);
+  assert.match(r.cookie, /HttpOnly/);
+  assert.match(r.cookie, /SameSite=Lax/);
+  sessionCookie = r.cookie.split(';')[0];
+  assert.equal(r.body.profile.phone, '+22600000000');
+  assert.equal(r.body.profile.password_hash, undefined);
+  const reopened = createAccounts(dir);
+  assert.equal((await reopened.login(profile.phone, password)).profile.city, 'Kadi');
+  reopened.close();
+  assert.equal((await call('/api/register', 'POST', { ...profile, password })).status, 409);
+});
+test('unauthorized changes and cross-origin requests are rejected', async () => {
+  assert.equal((await call('/api/profile', 'PUT', profile)).status, 401);
+  assert.equal((await call('/api/login', 'POST', { phone: profile.phone, password }, null, 'https://example.invalid')).status, 403);
+  assert.equal((await call('/api/login', 'POST', { phone: profile.phone, password: 'wrong' })).status, 401);
+  assert.equal((await call('/api/session')).body.profile, null);
+  assert.equal((await call('/api/register', 'POST', { ...profile, password: 'short' })).status, 400);
+});
+test('profile update, phone verification by password, logout and login', async () => {
+  const current = await call('/api/session', 'GET', undefined, sessionCookie);
+  assert.equal(current.body.profile.city, 'Kadi');
+  const changed = { ...profile, city: 'Ouahigouya', phone: '00000001' };
+  assert.equal((await call('/api/profile', 'PUT', changed, sessionCookie)).status, 403);
+  const update = await call('/api/profile', 'PUT', { ...changed, password }, sessionCookie);
+  assert.equal(update.status, 200);
+  assert.equal(update.body.profile.city, 'Ouahigouya');
+  await call('/api/logout', 'POST', {}, sessionCookie);
+  assert.equal((await call('/api/session', 'GET', undefined, sessionCookie)).body.profile, null);
+  assert.equal((await call('/api/login', 'POST', { phone: profile.phone, password })).status, 401);
+  assert.equal((await call('/api/login', 'POST', { phone: changed.phone, password })).status, 200);
+});

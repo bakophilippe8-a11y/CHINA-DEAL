@@ -2,17 +2,22 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const accounts = require('./accounts-api.js').createAccountApi();
 const root = __dirname;
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 const allowed = new Set(['index.html', 'a-propos.html', 'categorie.html', 'categories.html',
   'connexion.html', 'contact.html', 'faq.html', 'offres.html', 'panier.html', 'produit.html',
-  'recherche.html', 'data.js', 'catalogue.js', 'script.js', 'pages.js', 'styles.css',
+  'recherche.html', 'data.js', 'catalogue.js', 'script.js', 'pages.js', 'account-ui.js', 'styles.css',
   'assets/marketplace.svg', 'assets/favicon.svg']);
 const server = http.createServer((req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+  let pathname;
+  try { pathname = new URL(req.url, 'http://localhost').pathname; }
+  catch { res.writeHead(400); res.end(); return; }
+  if (pathname.startsWith('/api/')) { accounts.handle(req, res, pathname); return; }
   if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405, { Allow: 'GET, HEAD' }); res.end(); return; }
   let name;
   try { name = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/^\//, '') || 'index.html'; }
@@ -24,6 +29,7 @@ const server = http.createServer((req, res) => {
     res.end(req.method === 'HEAD' ? undefined : content);
   });
 });
+server.on('close', () => accounts.close());
 module.exports = server;
 if (require.main === module) {
   const port = Number(process.env.PORT || 4173);

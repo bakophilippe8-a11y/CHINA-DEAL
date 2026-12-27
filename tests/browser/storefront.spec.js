@@ -46,12 +46,80 @@ test('empty catalogue filters and unavailable services remain honest', async ({ 
   await page.locator('#offerSort').selectOption('desc');
   await expect(page.locator('#offersGrid')).toContainText('Aucune référence');
   await page.goto('/connexion.html');
-  await expect(page.locator('input[type=password]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Inscription' })).toBeVisible();
   await page.goto('/contact.html');
   await expect(page.locator('form textarea')).toHaveCount(0);
   await page.goto('/faq.html');
   await page.getByText('Quels moyens de paiement seront acceptés ?').click();
   await expect(page.getByText('Les moyens de paiement ne sont pas encore configurés.', { exact: false })).toBeVisible();
+});
+test('category menu opens, closes, reopens and navigates on desktop and mobile', async ({ page }) => {
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto('/');
+    const trigger = page.getByRole('button', { name: 'Toutes les catégories' });
+    await trigger.click();
+    await expect(page.locator('#categoryMenu')).toBeVisible();
+    await trigger.click();
+    await expect(page.locator('#categoryMenu')).toBeHidden();
+    await trigger.click();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await page.locator('#categoryMenu').getByRole('link', { name: 'Chaussures' }).click();
+    await expect(page.locator('#catTitle')).toHaveText('Chaussures');
+    await page.getByRole('button', { name: 'Toutes les catégories' }).click();
+    await expect(page.locator('#categoryMenu')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('#categoryMenu')).toBeHidden();
+  }
+});
+test('navigation links and browser back work across pages', async ({ page }) => {
+  await page.goto('/');
+  for (const target of ['offres.html', 'a-propos.html', 'faq.html', 'contact.html']) {
+    await page.locator('.nav-links a[href="' + target + '"]').click();
+    await expect(page).toHaveURL(new RegExp(target.replace('.', '\\.') + '$'));
+    await expect(page.locator('.nav-links a[href="' + target + '"]')).toHaveAttribute('aria-current', 'page');
+    await page.goBack();
+    await expect(page.locator('#heroSlider')).toBeVisible();
+  }
+});
+test('account service errors show a retry without exposing forms', async ({ page }) => {
+  let fail = true;
+  await page.route('**/api/session', async (route) => {
+    if (fail) await route.fulfill({ status: 503, json: { error: 'Service indisponible.' } });
+    else await route.continue();
+  });
+  await page.goto('/connexion.html');
+  await expect(page.getByText('Service indisponible.')).toBeVisible();
+  await expect(page.locator('#accountGuest')).toBeHidden();
+  fail = false;
+  await page.getByRole('button', { name: 'Réessayer' }).click();
+  await expect(page.getByRole('button', { name: 'Inscription' })).toBeVisible();
+});
+test('account registration, profile, logout and login persist', async ({ page }) => {
+  await page.goto('/connexion.html');
+  await page.getByRole('button', { name: 'Inscription' }).click();
+  const form = page.locator('#registerForm');
+  await form.locator('[name=lastName]').fill('TEST_NOM');
+  await form.locator('[name=firstName]').fill('TEST_PRENOM');
+  await form.locator('[name=phone]').fill('00000000');
+  await form.locator('[name=city]').fill('Kadi');
+  await form.locator('[name=address]').fill('TEST_ADRESSE');
+  await form.locator('[name=password]').fill('test-password-123');
+  await form.getByRole('button', { name: 'Créer mon compte' }).click();
+  await expect(page.getByText('Compte créé.')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#profileForm [name=city]')).toHaveValue('Kadi');
+  await page.locator('#profileForm [name=city]').fill('Ouahigouya');
+  await page.getByRole('button', { name: 'Enregistrer les modifications' }).click();
+  await expect(page.getByText('Profil enregistré.')).toBeVisible();
+  await page.getByRole('button', { name: 'Se déconnecter' }).click();
+  await expect(page.getByText('Vous êtes déconnecté.')).toBeVisible();
+  await page.locator('#loginForm [name=phone]').fill('00000000');
+  await page.locator('#loginForm [name=password]').fill('test-password-123');
+  await page.locator('#loginForm').getByRole('button', { name: 'Se connecter' }).click();
+  await expect(page.locator('#profileForm [name=city]')).toHaveValue('Ouahigouya');
 });
 test('stale cart entries are preserved until explicitly removed', async ({ page }) => {
   await page.goto('/');

@@ -4,14 +4,22 @@ Vitrine de la marketplace CHINA DEAL, en français. Le catalogue de production e
 
 ## Démarrage
 
-Prérequis conseillés pour le développement, Node.js 22 ou version ultérieure et npm.
+Prérequis pour le développement, Node.js 22.13 ou version ultérieure et npm. Le serveur utilise SQLite intégré à Node.js.
 
 ```sh
 npm ci
 npm run serve
 ```
 
-Ouvrir http://127.0.0.1:4173. La variable `PORT` permet de changer le port. Le serveur fourni sert uniquement les fichiers publics autorisés pour le développement local. Le site peut aussi être hébergé sur un serveur statique avec les fichiers HTML, JS, CSS et `assets/`.
+Ouvrir http://127.0.0.1:4173. La variable `PORT` permet de changer le port. Garder le terminal ouvert pendant la consultation. Un hébergement statique peut afficher la vitrine, mais les comptes nécessitent le serveur Node.js.
+
+## Comptes clients
+
+Depuis « Compte client », choisir « Inscription » et renseigner nom, prénom, téléphone, ville et adresse facultative. Une ville libre permet de couvrir les différentes localités. Un numéro local de huit chiffres est normalisé avec l’indicatif +226. Le téléphone et le mot de passe permettent ensuite de se connecter.
+
+Les profils sont enregistrés dans `.local-data/china-deal.sqlite`, hors des fichiers publics et ignorés par Git. La variable `CHINA_DEAL_DATA_DIR` permet de choisir un autre dossier privé. Pour consulter les coordonnées sur la machine du responsable, exécuter `npm run clients` dans le dossier du projet. Protéger ce terminal et la base, qui contiennent des données personnelles.
+
+Les mots de passe sont hachés avec scrypt. Les sessions utilisent des cookies HttpOnly et SameSite. La vérification de possession du téléphone, la récupération du mot de passe et la gestion des droits d’un personnel distant restent à mettre en place avant une ouverture publique.
 
 ## Vérifications
 
@@ -30,7 +38,8 @@ Sur une machine disposant de Google Chrome, `PLAYWRIGHT_CHROME=1` permet d’uti
 - `script.js` initialise les services partagés et le carrousel manuel.
 - `pages.js` affiche les pages dynamiques avec des nœuds DOM et du texte pour les données variables.
 - Les pages HTML et `styles.css` portent l’identité visuelle. L’illustration locale se trouve dans `assets/marketplace.svg`.
-- `server.js` sert la vitrine en local avec des en-têtes de sécurité.
+- `server.js` sert la vitrine et l’API locale. `accounts.js` et `accounts-api.js` gèrent les comptes et sessions. `account-ui.js` pilote les formulaires.
+- `clients.js` permet au responsable local de consulter les coordonnées sans afficher les mots de passe.
 - `tests/` contient les tests du domaine et les parcours Chromium.
 
 ## Catalogue
@@ -41,8 +50,8 @@ Le dépôt expose `list()` et `get(id)`, qui renvoient des promesses. Une future
 
 ## Services et sécurité
 
-Les comptes, la réception des demandes, la validation des commandes et les paiements ne sont pas intégrés. Aucun mot de passe ni donnée de paiement n’est collecté. Le panier local ne constitue pas une commande.
+Les comptes sont disponibles sur le serveur local. La réception des demandes, la validation des commandes et les paiements restent à intégrer. Le panier local ne constitue pas une commande.
 
-La politique CSP des pages limite les scripts et styles aux ressources locales. Pour la production, configurer également les en-têtes HTTP, notamment `Content-Security-Policy` avec `frame-ancestors`, `X-Content-Type-Options` et `Referrer-Policy`, ainsi que HTTPS. La directive `frame-ancestors` nécessite un en-tête HTTP. Ne jamais placer de secrets dans les fichiers publics.
+La politique CSP des pages limite les scripts et styles aux ressources locales. Avant une mise en ligne, prévoir HTTPS, définir `CHINA_DEAL_ORIGIN` à l’origine HTTPS exacte, protéger le dossier de données, organiser sauvegardes et suppression des données, et renforcer la protection contre les abus. Le serveur local écoute uniquement sur 127.0.0.1. Une revue de sécurité et un déploiement adapté restent nécessaires. Ne jamais publier le dossier de données ni les fichiers serveur.
 
 Consulter [l’audit](docs/AUDIT.md), [les points d’intégration](docs/ARCHITECTURE.md) et [la feuille de route](docs/ROADMAP.md).

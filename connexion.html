@@ -150,25 +150,51 @@
   </nav>
 
   <main class="container inner-main">
-    <nav class="breadcrumb" aria-label="Fil d'Ariane">
-      <a href="index.html">Accueil</a><span>/</span><span class="current">Compte client</span>
-    </nav>
+    <nav class="breadcrumb" aria-label="Fil d’Ariane"><a href="index.html">Accueil</a><span>/</span><span class="current">Compte client</span></nav>
     <div class="auth-page-wrap">
-      <div class="auth-page-header">
-        <h1>Compte client</h1>
-        <p>La création de compte et la connexion seront disponibles lorsque le service d’authentification sera mis en place.</p>
-      </div>
+      <div class="auth-page-header"><h1>Compte client</h1><p>Inscription, connexion et informations de votre profil.</p></div>
       <div class="auth-page-body">
-
-        <div id="authFormsPanel">
-          <div class="content-card">
-            <h2>Compte client en préparation</h2>
-            <p>La connexion et l’inscription ne sont pas encore opérationnelles. Aucun compte ne sera créé et aucun mot de passe ne sera enregistré sur ce site pour le moment.</p>
-            <p>Cette fonctionnalité sera activée après la mise en place d’un service sécurisé côté serveur.</p>
+        <p id="accountStatus" class="account-feedback" role="status">Chargement du service des comptes…</p>
+        <div id="accountGuest" hidden>
+          <div class="account-tabs" aria-label="Accès au compte">
+            <button type="button" id="showLogin" aria-pressed="true">Connexion</button>
+            <button type="button" id="showRegister" aria-pressed="false">Inscription</button>
           </div>
+          <form id="loginForm" class="stack-form">
+            <label class="field">Téléphone <input name="phone" type="tel" autocomplete="username" required maxlength="40" placeholder="+226"></label>
+            <label class="field">Mot de passe <input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+            <button class="btn-gold-pill" type="submit">Se connecter</button>
+          </form>
+          <form id="registerForm" class="stack-form" hidden>
+            <div class="profile-fields"></div>
+            <label class="field">Mot de passe <input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label>
+            <p class="service-note">Au moins 10 caractères. Le téléphone sert d’identifiant de connexion.</p>
+            <button class="btn-gold-pill" type="submit">Créer mon compte</button>
+          </form>
         </div>
+        <div id="accountMember" hidden>
+          <h2>Mes informations</h2>
+          <form id="profileForm" class="stack-form">
+            <div class="profile-fields"></div>
+            <label class="field" id="currentPasswordField" hidden>Mot de passe actuel pour changer le téléphone
+              <input name="password" type="password" autocomplete="current-password" maxlength="128">
+            </label>
+            <button class="btn-gold-pill" type="submit">Enregistrer les modifications</button>
+          </form>
+          <button id="logoutBtn" class="btn-view-product account-logout" type="button">Se déconnecter</button>
+        </div>
+        <button id="accountRetry" class="btn-view-product" type="button" hidden>Réessayer</button>
+        <noscript><p>JavaScript est nécessaire pour accéder au compte client.</p></noscript>
       </div>
     </div>
+    <template id="profileFieldsTemplate">
+      <label class="field">Nom <input name="lastName" autocomplete="family-name" required maxlength="100"></label>
+      <label class="field">Prénom <input name="firstName" autocomplete="given-name" required maxlength="100"></label>
+      <label class="field">Téléphone <input name="phone" type="tel" autocomplete="tel" required maxlength="40" placeholder="+226"></label>
+      <label class="field">Ville ou localité <input name="city" autocomplete="address-level2" list="citySuggestions" required maxlength="120" placeholder="Votre ville"></label>
+      <label class="field">Adresse détaillée (facultative) <textarea name="address" autocomplete="street-address" maxlength="300" rows="3"></textarea></label>
+    </template>
+    <datalist id="citySuggestions"><option value="Ouagadougou"></option><option value="Bobo-Dioulasso"></option><option value="Ouahigouya"></option></datalist>
   </main>
 
   <footer class="inner-footer">
@@ -188,6 +214,7 @@
   <script src="catalogue.js"></script>
   <script src="script.js"></script>
   <script src="pages.js"></script>
+  <script src="account-ui.js"></script>
 
 </body>
 </html>

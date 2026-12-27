@@ -39,6 +39,53 @@
   updateBadge();
   window.addEventListener('storage', updateBadge);
 
+  // Keep a normal directory link as the no-JavaScript fallback.
+  const triggerLink = document.querySelector('.categories-trigger');
+  if (triggerLink) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = triggerLink.className;
+    button.append(...triggerLink.childNodes);
+    button.setAttribute('aria-controls', 'categoryMenu');
+    button.setAttribute('aria-expanded', 'false');
+    triggerLink.replaceWith(button);
+    const menu = document.createElement('div');
+    menu.id = 'categoryMenu';
+    menu.className = 'category-menu';
+    menu.hidden = true;
+    const list = document.createElement('ul');
+    for (const cat of domainCategories()) {
+      const li = document.createElement('li');
+      const a = document.createElement('a');
+      a.href = 'categorie.html?cat=' + encodeURIComponent(cat.slug);
+      a.textContent = cat.name;
+      li.append(a);
+      list.append(li);
+    }
+    const directory = document.createElement('a');
+    directory.href = 'categories.html';
+    directory.className = 'category-menu-all';
+    directory.textContent = 'Voir le répertoire des catégories';
+    menu.append(list, directory);
+    button.parentElement.append(menu);
+    function setOpen(open) {
+      menu.hidden = !open;
+      button.setAttribute('aria-expanded', String(open));
+    }
+    button.addEventListener('click', () => setOpen(menu.hidden));
+    document.addEventListener('click', (event) => {
+      if (!button.contains(event.target) && !menu.contains(event.target)) setOpen(false);
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !menu.hidden) { setOpen(false); button.focus(); }
+    });
+    document.addEventListener('focusin', (event) => {
+      if (!button.contains(event.target) && !menu.contains(event.target)) setOpen(false);
+    });
+    window.addEventListener('pageshow', () => setOpen(false));
+  }
+  function domainCategories() { return domain.categories; }
+
   // Keep inactive slides out of keyboard navigation. Rotation is user controlled.
   const slider = document.getElementById('heroSlider');
   if (slider) {

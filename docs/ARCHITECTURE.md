@@ -4,14 +4,16 @@
 
 Le navigateur charge la source statique et utilise le contrat asynchrone `catalog.list()` et `catalog.get(id)`. Les pages gèrent les états vide, indisponible et erreur. Le panier est une sélection locale d’identifiants et de quantités. Le catalogue publié ne contient actuellement aucune référence.
 
-## Contrats proposés pour le serveur
+Le serveur local fournit aussi `/api/register`, `/api/login`, `/api/logout`, `/api/session` et `/api/profile`. Le stockage SQLite conserve les profils, les hachages de mots de passe et les hachages de jetons de session. Les clients ne peuvent lire et modifier que leur propre profil.
 
-Ces interfaces décrivent le travail futur. Aucune route serveur de commerce ou d’identité n’est disponible dans cette version.
+## Intégrations complémentaires
+
+Les responsabilités ci-dessous comprennent les extensions nécessaires à une ouverture commerciale. Les routes de commerce et de contact restent à développer.
 
 | Domaine | Responsabilité |
 | --- | --- |
 | Catalogue | Un adaptateur HTTP remplace le dépôt statique. Le serveur renvoie uniquement les références publiées et valide les catégories et prix. Les erreurs réseau doivent remonter à l’interface. |
-| Identité | Un service d’identité établit une session côté serveur. Les droits sont vérifiés sur chaque ressource privée. Les cookies de session doivent être sécurisés et les opérations sensibles protégées contre les requêtes intersites. |
+| Identité | Le service local établit une session côté serveur et vérifie l’origine des mutations. Ajouter la vérification du téléphone, la récupération et les autorisations du personnel avant la mise en ligne. |
 | Panier | La sélection locale peut être importée après authentification. Le serveur vérifie les références et calcule les montants à partir de ses propres données. |
 | Commandes | Une API crée une commande après validation des conditions par le client. Elle conserve les montants confirmés, les transitions d’état et une clé d’idempotence. |
 | Paiements | Un adaptateur du prestataire crée une demande depuis le serveur. Le statut est confirmé par une notification authentifiée et dédupliquée. Le retour du navigateur ne suffit pas à confirmer un paiement. |

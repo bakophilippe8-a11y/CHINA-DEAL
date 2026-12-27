@@ -1,0 +1,108 @@
+(() => {
+  'use strict';
+  const byId = (id) => document.getElementById(id);
+  const status = byId('accountStatus');
+  const guest = byId('accountGuest');
+  const member = byId('accountMember');
+  const login = byId('loginForm');
+  const register = byId('registerForm');
+  const profileForm = byId('profileForm');
+  const retry = byId('accountRetry');
+  let current = null;
+  const fields = ['lastName', 'firstName', 'phone', 'city', 'address'];
+  document.querySelectorAll('.profile-fields').forEach((target) => {
+    target.append(byId('profileFieldsTemplate').content.cloneNode(true));
+  });
+  function message(text, error = false) {
+    status.textContent = text;
+    status.classList.toggle('account-error', error);
+  }
+  async function request(url, method = 'GET', data) {
+    let response;
+    try {
+      response = await fetch(url, {
+        method, credentials: 'same-origin', cache: 'no-store',
+        ...(data ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {})
+      });
+    } catch { throw Error('Service des comptes inaccessible. Vérifie que le serveur local est démarré.'); }
+    let result;
+    try { result = await response.json(); }
+    catch { throw Error('Service des comptes indisponible sur cet hébergement.'); }
+    if (!response.ok) throw Error(result.error || 'Une erreur est survenue.');
+    return result;
+  }
+  function tab(isRegister) {
+    login.hidden = isRegister;
+    register.hidden = !isRegister;
+    byId('showLogin').setAttribute('aria-pressed', String(!isRegister));
+    byId('showRegister').setAttribute('aria-pressed', String(isRegister));
+    message('');
+  }
+  function phoneChanged() {
+    const changed = Boolean(current && profileForm.elements.phone.value.trim() !== current.phone);
+    byId('currentPasswordField').hidden = !changed;
+    profileForm.elements.password.required = changed;
+    if (!changed) profileForm.elements.password.value = '';
+  }
+  function render(profile) {
+    current = profile;
+    guest.hidden = Boolean(profile);
+    member.hidden = !profile;
+    retry.hidden = true;
+    if (profile) {
+      fields.forEach((key) => { profileForm.elements[key].value = profile[key] || ''; });
+      profileForm.elements.password.value = '';
+      phoneChanged();
+    } else {
+      login.reset();
+      register.reset();
+      tab(false);
+    }
+  }
+  async function load() {
+    retry.hidden = true;
+    guest.hidden = member.hidden = true;
+    message('Chargement du service des comptes…');
+    try {
+      const result = await request('/api/session');
+      render(result.profile);
+      message('');
+    } catch (error) {
+      message(error.message, true);
+      retry.hidden = false;
+    }
+  }
+  function bind(form, url, method, success) {
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = form.querySelector('button[type="submit"]');
+      button.disabled = true;
+      message('Enregistrement en cours…');
+      try {
+        const result = await request(url, method, Object.fromEntries(new FormData(form)));
+        render(result.profile);
+        message(success);
+      } catch (error) { message(error.message, true); }
+      finally { button.disabled = false; }
+    });
+  }
+  byId('showLogin').addEventListener('click', () => tab(false));
+  byId('showRegister').addEventListener('click', () => tab(true));
+  profileForm.elements.phone.addEventListener('input', phoneChanged);
+  bind(login, '/api/login', 'POST', 'Connexion réussie.');
+  bind(register, '/api/register', 'POST', 'Compte créé.');
+  bind(profileForm, '/api/profile', 'PUT', 'Profil enregistré.');
+  byId('logoutBtn').addEventListener('click', async () => {
+    const button = byId('logoutBtn');
+    button.disabled = true;
+    try {
+      await request('/api/logout', 'POST', {});
+      render(null);
+      message('Vous êtes déconnecté.');
+    } catch (error) { message(error.message, true); }
+    finally { button.disabled = false; }
+  });
+  retry.addEventListener('click', load);
+  window.addEventListener('pageshow', (event) => { if (event.persisted) load(); });
+  load();
+})();

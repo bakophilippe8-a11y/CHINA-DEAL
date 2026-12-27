@@ -38,6 +38,12 @@ La comparaison avec `main` à `1629cfc` portait sur douze fichiers. La PR signal
 - `npm audit` a signalé zéro vulnérabilité au moment de la vérification.
 - Les rendus de l’accueil ont été inspectés en 1440 et 375 pixels de largeur. Une recette sur appareils réels reste nécessaire.
 
-## Limites
+## Limites de la première livraison
 
 La vitrine demeure statique. Les données commerciales, l’identité serveur, les demandes, les commandes et les paiements doivent être intégrés et validés avant ouverture. Le panier est local au navigateur et ses quantités ne représentent aucune disponibilité fournisseur. Les tests ne couvrent pas de services externes réels.
+
+## Mise à jour des comptes et de la navigation
+
+Le serveur local dispose désormais de comptes SQLite, de sessions et de profils avec nom, prénom, téléphone, ville et adresse facultative. Le responsable local peut consulter les coordonnées avec `npm run clients`. La vérification du téléphone et la récupération de compte restent à prévoir avant ouverture publique.
+
+Le bouton « Toutes les catégories » ouvre et ferme un menu accessible au clavier sur chaque page. Les tests locaux couvrent les inscriptions, sessions, modifications de profil, refus d’accès, navigation, retour arrière et réessai après erreur. Dix tests de domaine et treize parcours navigateur ont réussi.
