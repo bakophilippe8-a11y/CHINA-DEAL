@@ -39,5 +39,13 @@ module.exports = server;
 module.exports.createServer = createServer;
 if (require.main === module) {
   const port = Number(process.env.PORT || 4173);
-  server.listen(port, '127.0.0.1', () => console.log('CHINA DEAL : http://127.0.0.1:' + port));
+  const production = process.env.NODE_ENV === 'production';
+  if (production && (!process.env.CHINA_DEAL_DATABASE_URL ||
+      !process.env.CHINA_DEAL_ORIGIN?.startsWith('https://'))) {
+    console.error('Configuration de production incomplète : connexion Supabase et origine HTTPS requises.');
+    process.exitCode = 1;
+  } else {
+    const host = process.env.HOST || (production ? '0.0.0.0' : '127.0.0.1');
+    server.listen(port, host, () => console.log('CHINA DEAL écoute sur ' + host + ':' + port));
+  }
 }
