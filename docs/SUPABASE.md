@@ -4,6 +4,10 @@ Le serveur accepte une base PostgreSQL Supabase. La migration crée les tables `
 
 ## Configuration du projet
 
+Pour le projet CHINA DEAL `zmfagdzlbnsuxidzilhi`, lancer `npm run connect:supabase` dans un terminal interactif. Saisir le mot de passe PostgreSQL du projet lorsque demandé. La saisie est masquée. Le programme vérifie la connexion TLS et les tables privées avant d’enregistrer la configuration dans `.env`, ignoré par Git. Il ne crée aucune base locale. Exécuter ensuite `npm run db:check`, puis redémarrer le serveur. Si le mot de passe est perdu, sa réinitialisation doit être faite par le propriétaire dans Supabase.
+
+Pour un site hébergé, définir `CHINA_DEAL_DATABASE_URL` dans les secrets du serveur d’hébergement et `CHINA_DEAL_ORIGIN` avec son origine HTTPS. Le fichier `.env` de développement ne déploie pas le site en ligne.
+
 1. Se connecter au tableau de bord Supabase et sélectionner le projet CHINA DEAL approprié. La migration doit être exécutée avec le rôle propriétaire du projet.
 2. Dans le SQL Editor, exécuter `db/migrations/001_accounts.sql`. Il est également possible de lancer la migration depuis le serveur avec une connexion privée configurée à l’étape suivante.
 3. Dans **Connect**, récupérer la chaîne PostgreSQL du **Session pooler** ou de la connexion directe. Copier `.env.example` vers `.env` sur la machine du serveur et renseigner `CHINA_DEAL_DATABASE_URL` avec la chaîne complète. Ne jamais envoyer cette valeur dans le chat, Git ou le navigateur. Si le certificat du serveur le demande, renseigner `CHINA_DEAL_DATABASE_CA` avec le chemin du certificat racine fourni par Supabase. La vérification TLS reste active.
