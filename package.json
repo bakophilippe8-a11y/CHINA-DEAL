@@ -4,12 +4,17 @@
   "private": true,
   "description": "Vitrine CHINA DEAL",
   "scripts": {
-    "test": "node --test tests/domain.test.js tests/accounts.test.js",
+    "test": "node --test tests/domain.test.js tests/accounts.test.js tests/postgres.test.js",
     "test:browser": "node tests/run-browser.js",
     "serve": "node server.js",
-    "clients": "node clients.js"
+    "clients": "node clients.js",
+    "db:migrate": "node db/migrate.js"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@playwright/test": "^1.66.1"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
   }
 }

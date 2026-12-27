@@ -4,6 +4,8 @@ const os = require('node:os');
 const path = require('node:path');
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'china-deal-browser-'));
 process.env.CHINA_DEAL_DATA_DIR = directory;
+process.env.CHINA_DEAL_SKIP_ENV = '1';
+delete process.env.CHINA_DEAL_DATABASE_URL;
 delete process.env.CHINA_DEAL_ORIGIN;
 const server = require('../server.js');
 server.on('error', (error) => { console.error(error); process.exitCode = 1; });

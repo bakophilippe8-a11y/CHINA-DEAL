@@ -1,4 +1,5 @@
 // Local development server. Production hosting should supply HTTP security headers.
+require('./env');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');

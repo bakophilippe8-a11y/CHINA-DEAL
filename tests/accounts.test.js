@@ -5,13 +5,15 @@ const os = require('node:os');
 const path = require('node:path');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'china-deal-accounts-'));
 process.env.CHINA_DEAL_DATA_DIR = dir;
+process.env.CHINA_DEAL_SKIP_ENV = '1';
+delete process.env.CHINA_DEAL_DATABASE_URL;
 delete process.env.CHINA_DEAL_ORIGIN;
 const server = require('../server');
 const { normalizePhone, validateProfile, createAccounts } = require('../accounts');
 let origin;
 let sessionCookie;
 const profile = { lastName: 'TEST_NOM', firstName: 'TEST_PRENOM', phone: '00000000',
-  city: 'Kadi', address: 'TEST_ADRESSE' };
+  city: 'Kadi', neighborhood: 'TEST_QUARTIER', address: 'TEST_ADRESSE' };
 const password = 'test-password-123';
 before(async () => {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -33,6 +35,7 @@ test('phone and profile validation', () => {
   assert.equal(normalizePhone('00000000'), '+22600000000');
   assert.equal(normalizePhone('invalid'), null);
   assert.equal(validateProfile({ ...profile, city: '' }), null);
+  assert.equal(validateProfile({ ...profile, neighborhood: '' }), null);
   assert.equal(validateProfile({ ...profile, address: '' }).address, '');
 });
 test('registration is persisted and session cookie is protected', async () => {
@@ -42,6 +45,7 @@ test('registration is persisted and session cookie is protected', async () => {
   assert.match(r.cookie, /SameSite=Lax/);
   sessionCookie = r.cookie.split(';')[0];
   assert.equal(r.body.profile.phone, '+22600000000');
+  assert.equal(r.body.profile.neighborhood, 'TEST_QUARTIER');
   assert.equal(r.body.profile.password_hash, undefined);
   const reopened = createAccounts(dir);
   assert.equal((await reopened.login(profile.phone, password)).profile.city, 'Kadi');

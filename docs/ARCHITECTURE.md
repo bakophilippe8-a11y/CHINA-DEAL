@@ -4,7 +4,7 @@
 
 Le navigateur charge la source statique et utilise le contrat asynchrone `catalog.list()` et `catalog.get(id)`. Les pages gèrent les états vide, indisponible et erreur. Le panier est une sélection locale d’identifiants et de quantités. Le catalogue publié ne contient actuellement aucune référence.
 
-Le serveur local fournit aussi `/api/register`, `/api/login`, `/api/logout`, `/api/session` et `/api/profile`. Le stockage SQLite conserve les profils, les hachages de mots de passe et les hachages de jetons de session. Les clients ne peuvent lire et modifier que leur propre profil.
+Le serveur fournit aussi `/api/register`, `/api/login`, `/api/logout`, `/api/session` et `/api/profile`. SQLite ou PostgreSQL conserve les profils, les hachages de mots de passe et les hachages de jetons de session. Les clients ne peuvent lire et modifier que leur propre profil. Voir [Supabase](SUPABASE.md) pour la configuration PostgreSQL.
 
 ## Intégrations complémentaires
 

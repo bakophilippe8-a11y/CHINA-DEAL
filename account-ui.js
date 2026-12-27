@@ -9,7 +9,7 @@
   const profileForm = byId('profileForm');
   const retry = byId('accountRetry');
   let current = null;
-  const fields = ['lastName', 'firstName', 'phone', 'city', 'address'];
+  const fields = ['lastName', 'firstName', 'phone', 'city', 'neighborhood', 'address'];
   document.querySelectorAll('.profile-fields').forEach((target) => {
     target.append(byId('profileFieldsTemplate').content.cloneNode(true));
   });
@@ -66,7 +66,7 @@
     try {
       const result = await request('/api/session');
       render(result.profile);
-      message('');
+      message(result.profile && !result.profile.neighborhood ? 'Ajoute ton quartier pour compléter ton profil.' : '');
     } catch (error) {
       message(error.message, true);
       retry.hidden = false;
@@ -81,7 +81,7 @@
       try {
         const result = await request(url, method, Object.fromEntries(new FormData(form)));
         render(result.profile);
-        message(success);
+        message(result.profile && !result.profile.neighborhood ? 'Ajoute ton quartier pour compléter ton profil.' : success);
       } catch (error) { message(error.message, true); }
       finally { button.disabled = false; }
     });

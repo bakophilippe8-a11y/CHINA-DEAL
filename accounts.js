@@ -24,10 +24,11 @@ function validateProfile(input) {
   const lastName = clean('lastName', 100);
   const firstName = clean('firstName', 100);
   const city = clean('city', 120);
+  const neighborhood = clean('neighborhood', 120);
   const address = input.address == null ? '' : clean('address', 300);
   const phone = normalizePhone(input.phone);
-  return lastName && firstName && city && address !== null && phone
-    ? { lastName, firstName, phone, city, address } : null;
+  return lastName && firstName && city && neighborhood && address !== null && phone
+    ? { lastName, firstName, phone, city, neighborhood, address } : null;
 }
 function validPassword(value) {
   return typeof value === 'string' && value.length >= 10 && value.length <= 128;
@@ -45,7 +46,8 @@ async function verifyPassword(password, stored) {
 }
 function publicProfile(row) {
   if (!row) return null;
-  return { lastName: row.last_name, firstName: row.first_name, phone: row.phone, city: row.city, address: row.address };
+  return { lastName: row.last_name, firstName: row.first_name, phone: row.phone, city: row.city,
+    neighborhood: row.neighborhood || '', address: row.address };
 }
 function createAccounts(directory) {
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -55,7 +57,7 @@ function createAccounts(directory) {
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS clients (
       id INTEGER PRIMARY KEY, last_name TEXT NOT NULL, first_name TEXT NOT NULL,
-      phone TEXT NOT NULL UNIQUE, city TEXT NOT NULL, address TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL UNIQUE, city TEXT NOT NULL, neighborhood TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '',
       password_hash TEXT NOT NULL, created_at INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS sessions (
@@ -63,10 +65,14 @@ function createAccounts(directory) {
       expires_at INTEGER NOT NULL
     );
   `);
+  // Existing local installations retain their accounts when upgrading.
+  if (!db.prepare('PRAGMA table_info(clients)').all().some((column) => column.name === 'neighborhood')) {
+    db.exec("ALTER TABLE clients ADD COLUMN neighborhood TEXT NOT NULL DEFAULT ''");
+  }
   const byPhone = db.prepare('SELECT * FROM clients WHERE phone = ?');
   const byId = db.prepare('SELECT * FROM clients WHERE id = ?');
-  const insert = db.prepare('INSERT INTO clients (last_name, first_name, phone, city, address, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
-  const update = db.prepare('UPDATE clients SET last_name = ?, first_name = ?, phone = ?, city = ?, address = ? WHERE id = ?');
+  const insert = db.prepare('INSERT INTO clients (last_name, first_name, phone, city, neighborhood, address, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  const update = db.prepare('UPDATE clients SET last_name = ?, first_name = ?, phone = ?, city = ?, neighborhood = ?, address = ? WHERE id = ?');
   const session = db.prepare('SELECT clients.* FROM sessions JOIN clients ON clients.id = sessions.client_id WHERE token_hash = ? AND expires_at > ?');
   const addSession = db.prepare('INSERT INTO sessions (token_hash, client_id, expires_at) VALUES (?, ?, ?)');
   const removeSession = db.prepare('DELETE FROM sessions WHERE token_hash = ?');
@@ -82,7 +88,7 @@ function createAccounts(directory) {
       if (!p || !validPassword(password)) return { error: 'invalid' };
       const hash = await passwordHash(password);
       if (byPhone.get(p.phone)) return { error: 'duplicate' };
-      const result = insert.run(p.lastName, p.firstName, p.phone, p.city, p.address, hash, Date.now());
+      const result = insert.run(p.lastName, p.firstName, p.phone, p.city, p.neighborhood, p.address, hash, Date.now());
       return { token: issue(result.lastInsertRowid), profile: p };
     },
     async login(phone, password) {
@@ -105,7 +111,7 @@ function createAccounts(directory) {
           !await verifyPassword(input.password, row.password_hash))) return { error: 'password' };
       const other = byPhone.get(p.phone);
       if (other && other.id !== row.id) return { error: 'duplicate' };
-      update.run(p.lastName, p.firstName, p.phone, p.city, p.address, row.id);
+      update.run(p.lastName, p.firstName, p.phone, p.city, p.neighborhood, p.address, row.id);
       return { profile: publicProfile(byId.get(row.id)) };
     },
     logout(token) { if (/^[a-f0-9]{64}$/.test(token || '')) removeSession.run(hashToken(token)); },
@@ -113,4 +119,5 @@ function createAccounts(directory) {
     close() { db.close(); }
   };
 }
-module.exports = { createAccounts, normalizePhone, validateProfile, validPassword, SESSION_MS };
+module.exports = { createAccounts, normalizePhone, validateProfile, validPassword, SESSION_MS,
+  passwordHash, verifyPassword, publicProfile, hashToken };

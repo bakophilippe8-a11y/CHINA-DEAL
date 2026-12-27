@@ -117,12 +117,14 @@ test('account registration, profile, logout and login persist', async ({ page })
   await form.locator('[name=firstName]').fill('TEST_PRENOM');
   await form.locator('[name=phone]').fill('00000000');
   await form.locator('[name=city]').fill('Kadi');
+  await form.locator('[name=neighborhood]').fill('TEST_QUARTIER');
   await form.locator('[name=address]').fill('TEST_ADRESSE');
   await form.locator('[name=password]').fill('test-password-123');
   await form.getByRole('button', { name: 'Créer mon compte' }).click();
   await expect(page.getByText('Compte créé.')).toBeVisible();
   await page.reload();
   await expect(page.locator('#profileForm [name=city]')).toHaveValue('Kadi');
+  await expect(page.locator('#profileForm [name=neighborhood]')).toHaveValue('TEST_QUARTIER');
   await page.locator('#profileForm [name=city]').fill('Ouahigouya');
   await page.getByRole('button', { name: 'Enregistrer les modifications' }).click();
   await expect(page.getByText('Profil enregistré.')).toBeVisible();

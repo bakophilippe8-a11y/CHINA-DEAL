@@ -15,9 +15,9 @@ Ouvrir http://127.0.0.1:4173. La variable `PORT` permet de changer le port. Gard
 
 ## Comptes clients
 
-Depuis « Compte client », choisir « Inscription » et renseigner nom, prénom, téléphone, ville et adresse facultative. Une ville libre permet de couvrir les différentes localités. Un numéro local de huit chiffres est normalisé avec l’indicatif +226. Le téléphone et le mot de passe permettent ensuite de se connecter.
+Depuis « Compte client », choisir « Inscription » et renseigner nom, prénom, téléphone, ville, quartier et adresse facultative. La ville et le quartier sont libres. Un numéro local de huit chiffres est normalisé avec l’indicatif +226. Le téléphone et le mot de passe permettent ensuite de se connecter.
 
-Les profils sont enregistrés dans `.local-data/china-deal.sqlite`, hors des fichiers publics et ignorés par Git. La variable `CHINA_DEAL_DATA_DIR` permet de choisir un autre dossier privé. Pour consulter les coordonnées sur la machine du responsable, exécuter `npm run clients` dans le dossier du projet. Protéger ce terminal et la base, qui contiennent des données personnelles.
+Sans configuration PostgreSQL, les profils sont enregistrés dans `.local-data/china-deal.sqlite`, hors des fichiers publics et ignoré par Git. La variable `CHINA_DEAL_DATA_DIR` permet de choisir un autre dossier privé. Pour utiliser Supabase, suivre [la procédure de connexion](docs/SUPABASE.md). Pour consulter les coordonnées sur la machine du responsable, exécuter `npm run clients`. Protéger ce terminal et la base, qui contiennent des données personnelles.
 
 Les mots de passe sont hachés avec scrypt. Les sessions utilisent des cookies HttpOnly et SameSite. La vérification de possession du téléphone, la récupération du mot de passe et la gestion des droits d’un personnel distant restent à mettre en place avant une ouverture publique.
 

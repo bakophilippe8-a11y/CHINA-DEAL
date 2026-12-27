@@ -7,7 +7,9 @@ function createAccountApi() {
   const attempts = new Map();
   const configuredOrigin = process.env.CHINA_DEAL_ORIGIN ? new URL(process.env.CHINA_DEAL_ORIGIN).origin : null;
   const secure = configuredOrigin?.startsWith('https://') || false;
-  const store = () => accounts ||= createAccounts(process.env.CHINA_DEAL_DATA_DIR || path.join(__dirname, '.local-data'));
+  const store = () => accounts ||= process.env.CHINA_DEAL_DATABASE_URL
+    ? require('./postgres-accounts').createPostgresAccounts()
+    : createAccounts(process.env.CHINA_DEAL_DATA_DIR || path.join(__dirname, '.local-data'));
   function respond(res, status, data, cookie) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
       ...(cookie ? { 'Set-Cookie': cookie } : {}) });
@@ -68,22 +70,22 @@ function createAccountApi() {
     try {
       const db = store();
       const token = cookieValue(req);
-      if (pathname === '/api/session') return respond(res, 200, { profile: db.publicProfile(db.current(token)) });
+      if (pathname === '/api/session') return respond(res, 200, { profile: db.publicProfile(await db.current(token)) });
       if (pathname === '/api/register') {
         const result = await db.register(input, input.password);
         if (result.error === 'invalid') return respond(res, 400, { error: 'Vérifie les champs et utilise un mot de passe de 10 à 128 caractères.' });
         if (result.error === 'duplicate') return respond(res, 409, { error: 'Ce téléphone est déjà associé à un compte.' });
-        db.logout(token);
+        await db.logout(token);
         return respond(res, 201, { profile: result.profile }, cookie(result.token));
       }
       if (pathname === '/api/login') {
         const result = await db.login(input.phone, input.password);
         if (!result) return respond(res, 401, { error: 'Téléphone ou mot de passe incorrect.' });
-        db.logout(token);
+        await db.logout(token);
         return respond(res, 200, { profile: result.profile }, cookie(result.token));
       }
       if (pathname === '/api/logout') {
-        db.logout(token);
+        await db.logout(token);
         return respond(res, 200, { profile: null }, cookie('', 0));
       }
       const result = await db.update(token, input);
