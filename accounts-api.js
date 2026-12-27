@@ -1,15 +1,12 @@
-const path = require('node:path');
-const { createAccounts, SESSION_MS } = require('./accounts.js');
+const { SESSION_MS } = require('./accounts.js');
 const COOKIE = 'china_deal_session';
 
-function createAccountApi() {
-  let accounts;
+function createAccountApi(accountStore) {
+  let accounts = accountStore;
   const attempts = new Map();
   const configuredOrigin = process.env.CHINA_DEAL_ORIGIN ? new URL(process.env.CHINA_DEAL_ORIGIN).origin : null;
   const secure = configuredOrigin?.startsWith('https://') || false;
-  const store = () => accounts ||= process.env.CHINA_DEAL_DATABASE_URL
-    ? require('./postgres-accounts').createPostgresAccounts()
-    : createAccounts(process.env.CHINA_DEAL_DATA_DIR || path.join(__dirname, '.local-data'));
+  const store = () => accounts ||= require('./postgres-accounts').createPostgresAccounts();
   function respond(res, status, data, cookie) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
       ...(cookie ? { 'Set-Cookie': cookie } : {}) });
@@ -98,9 +95,9 @@ function createAccountApi() {
       }
       return respond(res, 200, { profile: result.profile });
     } catch {
-      return respond(res, 500, { error: 'Le service des comptes est indisponible. Réessaie plus tard.' });
+      return respond(res, 503, { error: 'Le service des comptes est indisponible. Réessaie plus tard.' });
     }
   }
-  return { handle, close() { accounts?.close(); } };
+  return { handle, close() { return accounts?.close(); } };
 }
 module.exports = { createAccountApi };

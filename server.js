@@ -3,7 +3,8 @@ require('./env');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const accounts = require('./accounts-api.js').createAccountApi();
+function createServer(accountStore) {
+const accounts = require('./accounts-api.js').createAccountApi(accountStore);
 const root = __dirname;
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
@@ -31,7 +32,11 @@ const server = http.createServer((req, res) => {
   });
 });
 server.on('close', () => accounts.close());
+return server;
+}
+const server = createServer();
 module.exports = server;
+module.exports.createServer = createServer;
 if (require.main === module) {
   const port = Number(process.env.PORT || 4173);
   server.listen(port, '127.0.0.1', () => console.log('CHINA DEAL : http://127.0.0.1:' + port));

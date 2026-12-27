@@ -24,7 +24,7 @@
         method, credentials: 'same-origin', cache: 'no-store',
         ...(data ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {})
       });
-    } catch { throw Error('Service des comptes inaccessible. Vérifie que le serveur local est démarré.'); }
+    } catch { throw Error('Service des comptes inaccessible. Réessaie plus tard.'); }
     let result;
     try { result = await response.json(); }
     catch { throw Error('Service des comptes indisponible sur cet hébergement.'); }

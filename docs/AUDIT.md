@@ -44,6 +44,6 @@ La vitrine demeure statique. Les données commerciales, l’identité serveur, l
 
 ## Mise à jour des comptes et de la navigation
 
-Le serveur local dispose désormais de comptes SQLite, de sessions et de profils avec nom, prénom, téléphone, ville et adresse facultative. Le responsable local peut consulter les coordonnées avec `npm run clients`. La vérification du téléphone et la récupération de compte restent à prévoir avant ouverture publique.
+Les comptes utilisent exclusivement PostgreSQL Supabase pour les profils et sessions. Les profils comprennent nom, prénom, téléphone, ville, quartier et adresse facultative. Un opérateur autorisé peut consulter les coordonnées avec `npm run clients` sur un serveur configuré. La vérification du téléphone et la récupération de compte restent à prévoir avant ouverture publique.
 
 Le bouton « Toutes les catégories » ouvre et ferme un menu accessible au clavier sur chaque page. Les tests locaux couvrent les inscriptions, sessions, modifications de profil, refus d’accès, navigation, retour arrière et réessai après erreur. Dix tests de domaine et treize parcours navigateur ont réussi.

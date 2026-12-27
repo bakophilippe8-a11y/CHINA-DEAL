@@ -4,7 +4,7 @@ Vitrine de la marketplace CHINA DEAL, en français. Le catalogue de production e
 
 ## Démarrage
 
-Prérequis pour le développement, Node.js 22.13 ou version ultérieure et npm. Le serveur utilise SQLite intégré à Node.js.
+Prérequis pour le développement, Node.js 22.13 ou version ultérieure et npm. Les comptes nécessitent une connexion PostgreSQL Supabase.
 
 ```sh
 npm ci
@@ -17,7 +17,7 @@ Ouvrir http://127.0.0.1:4173. La variable `PORT` permet de changer le port. Gard
 
 Depuis « Compte client », choisir « Inscription » et renseigner nom, prénom, téléphone, ville, quartier et adresse facultative. La ville et le quartier sont libres. Un numéro local de huit chiffres est normalisé avec l’indicatif +226. Le téléphone et le mot de passe permettent ensuite de se connecter.
 
-Sans configuration PostgreSQL, les profils sont enregistrés dans `.local-data/china-deal.sqlite`, hors des fichiers publics et ignoré par Git. La variable `CHINA_DEAL_DATA_DIR` permet de choisir un autre dossier privé. Pour utiliser Supabase, suivre [la procédure de connexion](docs/SUPABASE.md). Pour consulter les coordonnées sur la machine du responsable, exécuter `npm run clients`. Protéger ce terminal et la base, qui contiennent des données personnelles.
+Les profils sont enregistrés uniquement dans PostgreSQL Supabase. Sans connexion configurée, le service des comptes est indisponible. Suivre [la procédure de connexion](docs/SUPABASE.md). Un opérateur autorisé peut consulter les coordonnées avec `npm run clients` sur un serveur configuré. Protéger ce terminal et la base, qui contiennent des données personnelles.
 
 Les mots de passe sont hachés avec scrypt. Les sessions utilisent des cookies HttpOnly et SameSite. La vérification de possession du téléphone, la récupération du mot de passe et la gestion des droits d’un personnel distant restent à mettre en place avant une ouverture publique.
 
@@ -50,7 +50,7 @@ Le dépôt expose `list()` et `get(id)`, qui renvoient des promesses. Une future
 
 ## Services et sécurité
 
-Les comptes sont disponibles sur le serveur local. La réception des demandes, la validation des commandes et les paiements restent à intégrer. Le panier local ne constitue pas une commande.
+Les comptes nécessitent le serveur et la connexion Supabase. La réception des demandes, la validation des commandes et les paiements restent à intégrer. Le panier local ne constitue pas une commande.
 
 La politique CSP des pages limite les scripts et styles aux ressources locales. Avant une mise en ligne, prévoir HTTPS, définir `CHINA_DEAL_ORIGIN` à l’origine HTTPS exacte, protéger le dossier de données, organiser sauvegardes et suppression des données, et renforcer la protection contre les abus. Le serveur local écoute uniquement sur 127.0.0.1. Une revue de sécurité et un déploiement adapté restent nécessaires. Ne jamais publier le dossier de données ni les fichiers serveur.
 

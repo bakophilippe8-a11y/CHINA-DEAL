@@ -1,27 +1,24 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'china-deal-accounts-'));
-process.env.CHINA_DEAL_DATA_DIR = dir;
 process.env.CHINA_DEAL_SKIP_ENV = '1';
 delete process.env.CHINA_DEAL_DATABASE_URL;
 delete process.env.CHINA_DEAL_ORIGIN;
-const server = require('../server');
-const { normalizePhone, validateProfile, createAccounts } = require('../accounts');
+const { createServer } = require('../server');
+const { createTestStore } = require('./postgres-fixture');
+const { normalizePhone, validateProfile } = require('../accounts');
+let server;
 let origin;
 let sessionCookie;
 const profile = { lastName: 'TEST_NOM', firstName: 'TEST_PRENOM', phone: '00000000',
   city: 'Kadi', neighborhood: 'TEST_QUARTIER', address: 'TEST_ADRESSE' };
 const password = 'test-password-123';
 before(async () => {
+  server = createServer(await createTestStore());
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   origin = 'http://127.0.0.1:' + server.address().port;
 });
 after(async () => {
   await new Promise((resolve) => server.close(resolve));
-  fs.rmSync(dir, { recursive: true, force: true });
 });
 async function call(route, method = 'GET', data, cookie, customOrigin = origin) {
   const response = await fetch(origin + route, { method, headers: {
@@ -38,6 +35,16 @@ test('phone and profile validation', () => {
   assert.equal(validateProfile({ ...profile, neighborhood: '' }), null);
   assert.equal(validateProfile({ ...profile, address: '' }).address, '');
 });
+
+test('accounts fail closed without a PostgreSQL connection', async () => {
+  const unconfigured = require('../server').createServer();
+  await new Promise((resolve) => unconfigured.listen(0, '127.0.0.1', resolve));
+  try {
+    const response = await fetch('http://127.0.0.1:' + unconfigured.address().port + '/api/session');
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /indisponible/);
+  } finally { await new Promise((resolve) => unconfigured.close(resolve)); }
+});
 test('registration is persisted and session cookie is protected', async () => {
   const r = await call('/api/register', 'POST', { ...profile, password });
   assert.equal(r.status, 201);
@@ -47,9 +54,7 @@ test('registration is persisted and session cookie is protected', async () => {
   assert.equal(r.body.profile.phone, '+22600000000');
   assert.equal(r.body.profile.neighborhood, 'TEST_QUARTIER');
   assert.equal(r.body.profile.password_hash, undefined);
-  const reopened = createAccounts(dir);
-  assert.equal((await reopened.login(profile.phone, password)).profile.city, 'Kadi');
-  reopened.close();
+  assert.equal((await call('/api/login', 'POST', { phone: profile.phone, password })).body.profile.city, 'Kadi');
   assert.equal((await call('/api/register', 'POST', { ...profile, password })).status, 409);
 });
 test('unauthorized changes and cross-origin requests are rejected', async () => {
