@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const path = require('node:path');
 const { Pool } = require('pg');
 const { randomBytes } = require('node:crypto');
 const { validateProfile, normalizePhone, validPassword, passwordHash, verifyPassword,
@@ -13,8 +14,9 @@ function createPool() {
   for (const key of [...url.searchParams.keys()]) {
     if (key.toLowerCase().startsWith('ssl')) url.searchParams.delete(key);
   }
-  const ca = process.env.CHINA_DEAL_DATABASE_CA
-    ? fs.readFileSync(process.env.CHINA_DEAL_DATABASE_CA, 'utf8') : undefined;
+  const caFile = process.env.CHINA_DEAL_DATABASE_CA ||
+    (url.hostname.endsWith('.pooler.supabase.com') ? 'certs/supabase-prod-ca-2021.crt' : null);
+  const ca = caFile ? fs.readFileSync(path.resolve(__dirname, caFile), 'utf8') : undefined;
   return new Pool({ connectionString: url.toString(), max: 5, connectionTimeoutMillis: 10000,
     ssl: { rejectUnauthorized: true, ...(ca ? { ca } : {}) } });
 }
