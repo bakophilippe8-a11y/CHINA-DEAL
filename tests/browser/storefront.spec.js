@@ -57,6 +57,7 @@ test('category menu opens, closes, reopens and navigates on desktop and mobile',
   for (const width of [1440, 375]) {
     await page.setViewportSize({ width, height: 850 });
     await page.goto('/');
+    await expect(page.locator('.category-sidebar')).toHaveCount(0);
     const trigger = page.getByRole('button', { name: 'Toutes les catégories' });
     await trigger.click();
     await expect(page.locator('#categoryMenu')).toBeVisible();
@@ -83,6 +84,17 @@ test('navigation links and browser back work across pages', async ({ page }) => 
     await page.goBack();
     await expect(page.locator('#heroSlider')).toBeVisible();
   }
+});
+test('shared navigation stays aligned between home and catalogue', async ({ page }) => {
+  await page.goto('/');
+  const home = await page.locator('.nav-links a[href="offres.html"]').boundingBox();
+  await page.locator('.nav-links a[href="offres.html"]').click();
+  const catalogue = await page.locator('.nav-links a[href="offres.html"]').boundingBox();
+  expect(Math.abs(home.x - catalogue.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(home.width - catalogue.width)).toBeLessThanOrEqual(1);
+  await page.getByRole('button', { name: 'Toutes les catégories' }).click();
+  await page.locator('#categoryMenu').getByRole('link', { name: 'Chaussures' }).click();
+  await expect(page.locator('#catTitle')).toHaveText('Chaussures');
 });
 test('account service errors show a retry without exposing forms', async ({ page }) => {
   let fail = true;
