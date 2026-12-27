@@ -39,10 +39,11 @@ async function verifyConnection() {
   try {
     const result = await pool.query(`SELECT c.relname, c.relrowsecurity FROM pg_class c
       JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='china_deal_private'
-      AND c.relname IN ('clients','sessions') AND c.relkind='r'`);
-    if (result.rows.length !== 2 || !result.rows.every((row) => row.relrowsecurity)) throw Error('Schéma incomplet.');
+      AND c.relname IN ('clients','sessions','rate_limits') AND c.relkind='r'`);
+    if (result.rows.length !== 3 || !result.rows.every((row) => row.relrowsecurity)) throw Error('Schéma incomplet.');
     await pool.query('SELECT 1 FROM china_deal_private.clients LIMIT 0');
     await pool.query('SELECT 1 FROM china_deal_private.sessions LIMIT 0');
+    await pool.query('SELECT 1 FROM china_deal_private.rate_limits LIMIT 0');
   } finally { await pool.end(); }
 }
 
