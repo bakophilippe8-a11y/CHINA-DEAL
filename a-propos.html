@@ -1,15 +1,16 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="À propos de CHINA DEAL : un projet de marketplace basé au Burkina Faso, en phase de préparation." />
   <title>À Propos — CHINA DEAL</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500;1,600&family=Montserrat:ital,wght@0,600;0,700;0,800;0,900;1,500;1,600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
+<body data-page="a-propos">
+  <a class="skip-link" href="#contenu">Aller au contenu</a>
   <!-- ================= TOP UTILITY BAR ================= -->
   <div class="top-bar">
     <div class="container top-bar-inner">
@@ -18,20 +19,20 @@
           <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M18 18.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm-10 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0ZM19.5 9.5h-2.5V6a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h.76a3 3 0 0 0 5.48 0h4.52a3 3 0 0 0 5.48 0H21a1 1 0 0 0 1-1v-4.2l-2.5-3.3Zm-.75 1.5 1.5 2H17v-2h1.75Z"/>
           </svg>
-          Livraison au Burkina Faso
+          Projet basé au Burkina Faso
         </span>
         <span class="top-item">
           <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
             <path d="m9 12 2 2 4-4"/>
           </svg>
-          Paiement sécurisé
+          Paiements non activés
         </span>
         <span class="top-item">
           <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 2a8 8 0 0 0-8 8v5a3 3 0 0 0 3 3h1a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H6v-1a6 6 0 1 1 12 0v1h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h1v.25A2.75 2.75 0 0 1 14.25 21H12v1.5h2.25A4.25 4.25 0 0 0 18.5 18.25V18a3 3 0 0 0 1.5-2.6V10a8 8 0 0 0-8-8Z"/>
           </svg>
-          Support client 7j/7
+          Contact
         </span>
       </div>
       <div class="top-bar-right">
@@ -39,7 +40,7 @@
           <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.42 0-8 2.24-8 5v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1c0-2.76-3.58-5-8-5Z"/>
           </svg>
-          <span id="authHeaderLabel">Se connecter / S'inscrire</span>
+          <span id="authHeaderLabel">Connexion ou inscription</span>
         </a>
         <span class="top-divider" aria-hidden="true"></span>
         <a class="cart-btn" href="panier.html" aria-label="Aller au panier">
@@ -76,7 +77,7 @@
             <span class="brand-china">CHINA</span>
             <span class="brand-deal">DEAL</span>
           </div>
-          <span class="brand-tagline">Achetez malin, vivez mieux..</span>
+          <span class="brand-tagline">Achetez malin, vivez mieux.</span>
         </div>
       </a>
 
@@ -100,7 +101,7 @@
       <div class="header-right">
         <span class="header-divider" aria-hidden="true"></span>
         <div class="bf-badge">
-          <svg class="bf-flag" viewBox="0 0 60 40" aria-label="Drapeau du Burkina Faso">
+          <svg class="bf-flag" viewBox="0 0 60 40" role="img" aria-label="Drapeau du Burkina Faso">
             <rect width="60" height="20" y="0" fill="#EF2B2D"/>
             <rect width="60" height="20" y="20" fill="#009E49"/>
             <polygon points="30,11.5 32.1,17.8 38.7,17.8 33.4,21.6 35.4,28 30,24.1 24.6,28 26.6,21.6 21.3,17.8 27.9,17.8" fill="#FCD116"/>
@@ -139,9 +140,9 @@
           </a>
         </li>
         <li class="nav-sep" aria-hidden="true"></li>
-        <li><a href="offres.html" class="nav-link">Nos Offres</a></li>
+        <li><a href="offres.html" class="nav-link">Catalogue</a></li>
         <li class="nav-sep nav-sep-faint" aria-hidden="true"></li>
-        <li><a href="a-propos.html" class="nav-link active">À Propos</a></li>
+        <li><a href="a-propos.html" class="nav-link active" aria-current="page">À Propos</a></li>
         <li class="nav-sep" aria-hidden="true"></li>
         <li><a href="faq.html" class="nav-link">FAQ</a></li>
         <li class="nav-sep" aria-hidden="true"></li>
@@ -150,45 +151,23 @@
     </div>
   </nav>
 
-  <main class="container inner-main">
-    <nav class="breadcrumb" aria-label="Fil d'Ariane">
-      <a href="index.html">Accueil</a><span>/</span><span class="current">À Propos</span>
-    </nav>
-    <section class="page-hero">
-      <div>
-        <h1>À Propos de <span>CHINA DEAL</span></h1>
-        <p>Le choix intelligent pour tous au Burkina Faso — Achetez malin, vivez mieux..</p>
-      </div>
-      <a href="offres.html" class="btn-gold-pill">Découvrir nos offres &rarr;</a>
-    </section>
+  <main class="container inner-main" id="contenu">
+    <nav class="breadcrumb" aria-label="Fil d'Ariane"><a href="index.html">Accueil</a><span>/</span><span class="current">À Propos</span></nav>
+    <section class="page-hero"><div><h1>À Propos de <span>CHINA DEAL</span></h1><p>Une marketplace en préparation, basée au Burkina Faso et tournée vers la découverte de produits issus de fournisseurs, notamment en Chine.</p></div><a href="categories.html" class="btn-gold-pill">Découvrir les catégories &rarr;</a></section>
     <div class="two-col-grid">
-      <div class="content-card">
-        <h2>Notre mission</h2>
-        <p><strong>CHINA DEAL</strong> rend accessible en un clic des produits tendance, fiables et au juste prix partout au Burkina Faso.</p>
-        <p>Nous sélectionnons rigoureusement chaque fournisseur afin de vous garantir un excellent rapport qualité-prix sur 8 univers essentiels du quotidien.</p>
-      </div>
-      <div class="content-card">
-        <h2>Nos engagements</h2>
-        <p><strong>Transparence :</strong> des prix clairs en FCFA sans surprise.</p>
-        <p><strong>Proximité :</strong> un support client réactif 7j/7 basé pour accompagner chaque commande de l'achat à la livraison.</p>
-        <p><strong>Sérénité :</strong> paiement sécurisé et retour facile sous conditions.</p>
-      </div>
+      <div class="content-card"><h2>Notre projet</h2><p><strong>CHINA DEAL</strong> a pour ambition de faciliter la découverte et la commande de produits pour les clients au Burkina Faso.</p><p>Le modèle prévu repose sur l’achat à la demande après commande, sans imposer un stock initial. Les produits seront publiés après vérification des fournisseurs, des références et des conditions commerciales.</p></div>
+      <div class="content-card"><h2>Notre approche</h2><p><strong>Transparence :</strong> afficher uniquement les prix, caractéristiques et disponibilités confirmés.</p><p><strong>Approvisionnement :</strong> vérifier les références et les conditions auprès des fournisseurs avant toute mise en vente.</p><p><strong>Logistique :</strong> préciser les frais et délais au cas par cas, après confirmation des partenaires concernés.</p></div>
     </div>
-    <div class="stats-grid">
-      <div class="stat-box"><strong>8</strong><span>Univers produits</span></div>
-      <div class="stat-box"><strong>7j/7</strong><span>Support client actif</span></div>
-      <div class="stat-box"><strong>24–48h</strong><span>Livraison Ouagadougou</span></div>
-      <div class="stat-box"><strong>100%</strong><span>Paiements sécurisés</span></div>
-    </div>
+    <div class="content-card spaced-card"><h2>État actuel</h2><p>Le site est encore en phase de préparation. Les comptes clients nécessitent une connexion à Supabase. Le catalogue fournisseur, la réception des demandes, les commandes et les paiements en ligne ne sont pas encore activés. Aucune commande ne peut être considérée comme confirmée depuis ce site à ce stade.</p></div>
   </main>
 
   <footer class="inner-footer">
     <div class="container inner-footer-inner">
-      <div><strong>CHINA DEAL</strong> — Achetez malin, vivez mieux.. &copy; 2026 Burkina Faso</div>
+      <div><strong>CHINA DEAL</strong> — Achetez malin, vivez mieux. &copy; 2026 Burkina Faso</div>
       <div class="inner-footer-links">
         <a href="index.html">Accueil</a>
         <a href="categories.html">Catégories</a>
-        <a href="offres.html">Nos Offres</a>
+        <a href="offres.html">Catalogue</a>
         <a href="a-propos.html">À Propos</a>
         <a href="faq.html">FAQ</a>
         <a href="contact.html">Contact</a>
@@ -196,7 +175,9 @@
     </div>
   </footer>
   <script src="data.js"></script>
+  <script src="catalogue.js"></script>
   <script src="script.js"></script>
+  <script src="pages.js"></script>
 
 </body>
 </html>

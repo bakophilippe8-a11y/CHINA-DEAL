@@ -1,0 +1,10 @@
+.git
+.github
+.env
+.env.*
+.local-data
+node_modules
+test-results
+playwright-report
+*.sqlite*
+*.log

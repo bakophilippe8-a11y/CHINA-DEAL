@@ -1,15 +1,16 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Votre sélection locale CHINA DEAL. La commande et le paiement ne sont pas encore activés." />
   <title>Votre Panier — CHINA DEAL</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500;1,600&family=Montserrat:ital,wght@0,600;0,700;0,800;0,900;1,500;1,600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
+<body data-page="panier">
+  <a class="skip-link" href="#contenu">Aller au contenu</a>
   <!-- ================= TOP UTILITY BAR ================= -->
   <div class="top-bar">
     <div class="container top-bar-inner">
@@ -18,20 +19,20 @@
           <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M18 18.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm-10 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0ZM19.5 9.5h-2.5V6a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h.76a3 3 0 0 0 5.48 0h4.52a3 3 0 0 0 5.48 0H21a1 1 0 0 0 1-1v-4.2l-2.5-3.3Zm-.75 1.5 1.5 2H17v-2h1.75Z"/>
           </svg>
-          Livraison au Burkina Faso
+          Projet basé au Burkina Faso
         </span>
         <span class="top-item">
           <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
             <path d="m9 12 2 2 4-4"/>
           </svg>
-          Paiement sécurisé
+          Paiements non activés
         </span>
         <span class="top-item">
           <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 2a8 8 0 0 0-8 8v5a3 3 0 0 0 3 3h1a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H6v-1a6 6 0 1 1 12 0v1h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h1v.25A2.75 2.75 0 0 1 14.25 21H12v1.5h2.25A4.25 4.25 0 0 0 18.5 18.25V18a3 3 0 0 0 1.5-2.6V10a8 8 0 0 0-8-8Z"/>
           </svg>
-          Support client 7j/7
+          Contact
         </span>
       </div>
       <div class="top-bar-right">
@@ -39,7 +40,7 @@
           <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.42 0-8 2.24-8 5v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1c0-2.76-3.58-5-8-5Z"/>
           </svg>
-          <span id="authHeaderLabel">Se connecter / S'inscrire</span>
+          <span id="authHeaderLabel">Connexion ou inscription</span>
         </a>
         <span class="top-divider" aria-hidden="true"></span>
         <a class="cart-btn" href="panier.html" aria-label="Aller au panier">
@@ -76,7 +77,7 @@
             <span class="brand-china">CHINA</span>
             <span class="brand-deal">DEAL</span>
           </div>
-          <span class="brand-tagline">Achetez malin, vivez mieux..</span>
+          <span class="brand-tagline">Achetez malin, vivez mieux.</span>
         </div>
       </a>
 
@@ -100,7 +101,7 @@
       <div class="header-right">
         <span class="header-divider" aria-hidden="true"></span>
         <div class="bf-badge">
-          <svg class="bf-flag" viewBox="0 0 60 40" aria-label="Drapeau du Burkina Faso">
+          <svg class="bf-flag" viewBox="0 0 60 40" role="img" aria-label="Drapeau du Burkina Faso">
             <rect width="60" height="20" y="0" fill="#EF2B2D"/>
             <rect width="60" height="20" y="20" fill="#009E49"/>
             <polygon points="30,11.5 32.1,17.8 38.7,17.8 33.4,21.6 35.4,28 30,24.1 24.6,28 26.6,21.6 21.3,17.8 27.9,17.8" fill="#FCD116"/>
@@ -139,7 +140,7 @@
           </a>
         </li>
         <li class="nav-sep" aria-hidden="true"></li>
-        <li><a href="offres.html" class="nav-link">Nos Offres</a></li>
+        <li><a href="offres.html" class="nav-link">Catalogue</a></li>
         <li class="nav-sep nav-sep-faint" aria-hidden="true"></li>
         <li><a href="a-propos.html" class="nav-link">À Propos</a></li>
         <li class="nav-sep" aria-hidden="true"></li>
@@ -150,27 +151,28 @@
     </div>
   </nav>
 
-  <main class="container inner-main">
+  <main class="container inner-main" id="contenu">
     <nav class="breadcrumb" aria-label="Fil d'Ariane">
       <a href="index.html">Accueil</a><span>/</span><span class="current">Votre Panier</span>
     </nav>
     <section class="page-hero">
       <div>
         <h1>Votre <span>Panier</span></h1>
-        <p>Vérifiez vos articles et choisissez votre mode de paiement sécurisé.</p>
+        <p>Le panier est une fonctionnalité de préparation. La commande et le paiement en ligne ne sont pas encore activés.</p>
       </div>
       <a href="offres.html" class="btn-gold-pill">Continuer mes achats &rarr;</a>
     </section>
     <div id="cartPageRoot"></div>
+    <noscript><p class="service-note">JavaScript est nécessaire pour afficher le catalogue et le panier. Les pages d’information restent accessibles.</p></noscript>
   </main>
 
   <footer class="inner-footer">
     <div class="container inner-footer-inner">
-      <div><strong>CHINA DEAL</strong> — Achetez malin, vivez mieux.. &copy; 2026 Burkina Faso</div>
+      <div><strong>CHINA DEAL</strong> — Achetez malin, vivez mieux. &copy; 2026 Burkina Faso</div>
       <div class="inner-footer-links">
         <a href="index.html">Accueil</a>
         <a href="categories.html">Catégories</a>
-        <a href="offres.html">Nos Offres</a>
+        <a href="offres.html">Catalogue</a>
         <a href="a-propos.html">À Propos</a>
         <a href="faq.html">FAQ</a>
         <a href="contact.html">Contact</a>
@@ -178,99 +180,9 @@
     </div>
   </footer>
   <script src="data.js"></script>
+  <script src="catalogue.js"></script>
   <script src="script.js"></script>
-  <script>
-    (() => {
-      const api = window.CHINADEAL;
-      const root = document.getElementById('cartPageRoot');
-      const DELIVERY = 1500;
+  <script src="pages.js"></script>
 
-      function render() {
-        const cart = api.getCart();
-        if (!cart.length) {
-          root.innerHTML = `
-            <div class="empty-state">
-              <h2>Votre panier est vide</h2>
-              <p>Ajoutez vos articles préférés depuis nos univers ou nos offres du moment.</p>
-              <a href="offres.html" class="btn-gold-pill">Découvrir nos offres &rarr;</a>
-            </div>
-          `;
-          return;
-        }
-
-        let subtotal = 0;
-        const rowsHtml = cart.map((entry) => {
-          const item = api.getProductById(entry.id);
-          if (!item) return '';
-          const cat = api.getCategoryBySlug(item.categorySlug);
-          const lineTotal = item.price * entry.qty;
-          subtotal += lineTotal;
-          return `
-            <div class="cart-row">
-              <div class="cart-row-icon">${cat ? cat.iconSvg : ''}</div>
-              <div>
-                <a href="produit.html?id=${item.id}" style="font-weight:700;font-size:14.5px;color:#111;">${item.name}</a>
-                <div style="font-size:12.5px;color:#555;">${api.formatPrice(item.price)} / unité</div>
-              </div>
-              <div class="cart-qty">
-                <button class="qty-btn" type="button" data-cart-delta="-1" data-id="${item.id}" aria-label="Diminuer">-</button>
-                <strong>${entry.qty}</strong>
-                <button class="qty-btn" type="button" data-cart-delta="1" data-id="${item.id}" aria-label="Augmenter">+</button>
-              </div>
-              <strong>${api.formatPrice(lineTotal)}</strong>
-              <button class="btn-remove" type="button" data-cart-remove="${item.id}" aria-label="Retirer">Retirer</button>
-            </div>
-          `;
-        }).join('');
-
-        root.innerHTML = `
-          <div class="cart-page-layout">
-            <div class="cart-list-card">${rowsHtml}</div>
-            <div class="cart-summary-card">
-              <h2 style="font-family:'Montserrat',sans-serif;font-size:18px;font-weight:800;">Récapitulatif</h2>
-              <div class="summary-line"><span>Sous-total</span><strong>${api.formatPrice(subtotal)}</strong></div>
-              <div class="summary-line"><span>Livraison (Burkina Faso)</span><strong>${api.formatPrice(DELIVERY)}</strong></div>
-              <div class="summary-line summary-total"><span>Total</span><span>${api.formatPrice(subtotal + DELIVERY)}</span></div>
-              <div class="payment-options">
-                <strong style="font-size:13px;">Mode de paiement :</strong>
-                <label><input type="radio" name="pay" checked /> Orange Money</label>
-                <label><input type="radio" name="pay" /> Moov Money</label>
-                <label><input type="radio" name="pay" /> Paiement à la livraison</label>
-              </div>
-              <button class="btn-gold-pill btn-full" id="confirmOrderBtn" type="button">Valider la commande &rarr;</button>
-            </div>
-          </div>
-        `;
-      }
-
-      root.addEventListener('click', (e) => {
-        const deltaBtn = e.target.closest('[data-cart-delta]');
-        if (deltaBtn) {
-          api.updateCartQty(deltaBtn.dataset.id, Number(deltaBtn.dataset.cartDelta));
-          render();
-          return;
-        }
-        const remBtn = e.target.closest('[data-cart-remove]');
-        if (remBtn) {
-          api.removeFromCart(remBtn.dataset.cartRemove);
-          render();
-          return;
-        }
-        if (e.target.id === 'confirmOrderBtn') {
-          api.clearCart();
-          api.showToast('Commande confirmée ! Merci pour votre achat sur CHINA DEAL.');
-          root.innerHTML = `
-            <div class="empty-state">
-              <h2>Commande enregistrée !</h2>
-              <p>Notre équipe au Burkina Faso va vous contacter très rapidement pour confirmer la livraison.</p>
-              <a href="index.html" class="btn-gold-pill">Retour à l'accueil &rarr;</a>
-            </div>
-          `;
-        }
-      });
-
-      render();
-    })();
-    </script>
 </body>
 </html>
