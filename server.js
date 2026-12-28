@@ -12,8 +12,9 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml',
   '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
 const allowed = new Set(['index.html', 'a-propos.html', 'categorie.html', 'categories.html',
-  'connexion.html', 'contact.html', 'faq.html', 'offres.html', 'panier.html', 'produit.html',
-  'recherche.html', 'data.js', 'catalogue.js', 'script.js', 'pages.js', 'account-ui.js', 'styles.css',
+  'compte.html', 'connexion.html', 'contact.html', 'faq.html', 'offres.html', 'panier.html',
+  'produit.html', 'recherche.html', 'data.js', 'commerce.js', 'catalogue.js', 'script.js',
+  'pages.js', 'account-ui.js', 'compte-ui.js', 'styles.css',
   'assets/marketplace.svg', 'assets/favicon.svg']);
 const server = http.createServer((req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');

@@ -4,13 +4,14 @@
   "private": true,
   "description": "Vitrine CHINA DEAL",
   "scripts": {
-    "test": "node --test tests/domain.test.js tests/accounts.test.js tests/postgres.test.js tests/connect-supabase.test.js",
+    "test": "node --test tests/domain.test.js tests/commerce.test.js tests/accounts.test.js tests/postgres.test.js tests/commerce-api.test.js tests/connect-supabase.test.js",
     "test:browser": "node tests/run-browser.js",
     "serve": "node server.js",
     "clients": "node clients.js",
     "db:migrate": "node db/migrate.js",
     "connect:supabase": "node scripts/connect-supabase.js",
-    "db:check": "node scripts/connect-supabase.js --check"
+    "db:check": "node scripts/connect-supabase.js --check",
+    "order": "node scripts/manage-orders.js"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",

@@ -2283,3 +2283,163 @@ html { scrollbar-gutter: stable; }
     align-items: flex-start;
   }
 }
+
+/* ================= ACCOUNT DASHBOARD ================= */
+.account-hero-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.account-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 18px 0 20px;
+  border-bottom: 1px solid var(--border-soft);
+  padding-bottom: 10px;
+}
+
+.account-panel {
+  margin-bottom: 24px;
+}
+
+.orders-list,
+#referralRoot {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.order-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.countdown-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: #fff7e4;
+  border: 1px solid #e6c67c;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 12px 0;
+  color: #3a2a06;
+}
+
+.countdown-box strong {
+  font-size: 18px;
+  color: #0e0e0e;
+}
+
+.countdown-box span {
+  font-size: 13px;
+}
+
+.order-detail {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.order-steps,
+.order-events,
+.leaderboard {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+
+.order-step {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px 9px 22px;
+  border-left: 3px solid #dddddd;
+  color: #777777;
+  margin-left: 6px;
+}
+
+.order-step.done {
+  border-left-color: var(--gold-dark);
+  color: var(--text-dark);
+  background: #fffaf0;
+}
+
+.order-events li {
+  padding: 6px 0;
+  font-size: 13.5px;
+  color: var(--text-muted);
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.code-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #f7f7f7;
+  border: 1px dashed #bfbfbf;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 10px 0;
+}
+
+.code-box strong {
+  font-family: 'Montserrat', sans-serif;
+  font-size: 20px;
+  letter-spacing: 2px;
+  color: #0e0e0e;
+}
+
+.progress-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: #ececec;
+  overflow: hidden;
+  margin: 12px 0;
+}
+
+.progress-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--gold-bright), var(--gold-dark));
+}
+
+.prize-banner {
+  background: #fff7e4;
+  border: 1px solid #e6c67c;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-weight: 700;
+  color: #3a2a06;
+}
+
+.leaderboard-row {
+  display: grid;
+  grid-template-columns: 90px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border-bottom: 1px solid #eeeeee;
+  font-size: 14px;
+}
+
+.leaderboard-prize {
+  font-weight: 700;
+  color: #8a5d00;
+}
+
+@media (max-width: 560px) {
+  .leaderboard-row {
+    grid-template-columns: 70px 1fr;
+  }
+  .leaderboard-prize {
+    grid-column: 1 / -1;
+  }
+}

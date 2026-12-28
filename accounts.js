@@ -44,7 +44,7 @@ async function verifyPassword(password, stored) {
 function publicProfile(row) {
   if (!row) return null;
   return { lastName: row.last_name, firstName: row.first_name, phone: row.phone, city: row.city,
-    neighborhood: row.neighborhood || '', address: row.address };
+    neighborhood: row.neighborhood || '', address: row.address, referralCode: row.referral_code || '' };
 }
 module.exports = { normalizePhone, validateProfile, validPassword, SESSION_MS,
   passwordHash, verifyPassword, publicProfile, hashToken };

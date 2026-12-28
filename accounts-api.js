@@ -12,7 +12,7 @@ function createAccountApi(accountStore) {
   const attempts = new Map();
   const configuredOrigin = process.env.CHINA_DEAL_ORIGIN ? new URL(process.env.CHINA_DEAL_ORIGIN).origin : null;
   const secure = configuredOrigin?.startsWith('https://') || false;
-  const store = () => accounts ||= require('./postgres-accounts').createPostgresAccounts();
+  const store = () => accounts ||= require('./postgres-commerce').createStores().accounts;
   function respond(res, status, data, cookie) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
       ...(cookie ? { 'Set-Cookie': cookie } : {}) });
@@ -97,9 +97,12 @@ function createAccountApi(accountStore) {
   async function handle(req, res, pathname) {
     if (!permittedHost(req)) return respond(res, 403, { error: 'Accès refusé.' });
     const routes = { '/api/session': 'GET', '/api/register': 'POST', '/api/login': 'POST',
-      '/api/logout': 'POST', '/api/profile': 'PUT' };
-    if (!routes[pathname]) return respond(res, 404, { error: 'Route inconnue.' });
-    if (req.method !== routes[pathname]) return respond(res, 405, { error: 'Méthode refusée.' });
+      '/api/logout': 'POST', '/api/profile': 'PUT', '/api/account': 'GET',
+      '/api/orders': 'GET', '/api/referrals': 'GET' };
+    const orderMatch = /^\/api\/orders\/([A-Z0-9-]{4,40})$/.exec(pathname);
+    if (!routes[pathname] && !orderMatch) return respond(res, 404, { error: 'Route inconnue.' });
+    if (routes[pathname] && req.method !== routes[pathname]) return respond(res, 405, { error: 'Méthode refusée.' });
+    if (orderMatch && req.method !== 'GET') return respond(res, 405, { error: 'Méthode refusée.' });
     if (req.method !== 'GET' && !originAllowed(req)) return respond(res, 403, { error: 'Origine refusée.' });
     let input;
     if (req.method !== 'GET') {
@@ -115,9 +118,25 @@ function createAccountApi(accountStore) {
         return respond(res, 429, { error: 'Trop de tentatives. Réessaie plus tard.' });
       const token = cookieValue(req);
       if (pathname === '/api/session') return respond(res, 200, { profile: db.publicProfile(await db.current(token)) });
+      if (pathname === '/api/account' || pathname === '/api/orders' || pathname === '/api/referrals' || orderMatch) {
+        const current = await db.current(token);
+        if (!current) return respond(res, 401, { error: 'Reconnecte-toi pour accéder à ton compte.' });
+        const commerce = db.commerce;
+        if (!commerce) return respond(res, 503, { error: 'Le service des commandes est indisponible.' });
+        if (pathname === '/api/account') return respond(res, 200, {
+          profile: db.publicProfile(current),
+          orders: await commerce.getOrders(current.id),
+          referral: await commerce.getReferralDashboard(current.id)
+        });
+        if (pathname === '/api/orders') return respond(res, 200, { orders: await commerce.getOrders(current.id) });
+        if (pathname === '/api/referrals') return respond(res, 200, { referral: await commerce.getReferralDashboard(current.id) });
+        const order = await commerce.getOrder(current.id, orderMatch[1]);
+        return order ? respond(res, 200, { order }) : respond(res, 404, { error: 'Commande introuvable.' });
+      }
       if (pathname === '/api/register') {
-        const result = await db.register(input, input.password);
+        const result = await db.register(input, input.password, input.referralCode);
         if (result.error === 'invalid') return respond(res, 400, { error: 'Vérifie les champs et utilise un mot de passe de 10 à 128 caractères.' });
+        if (result.error === 'referral') return respond(res, 400, { error: 'Code de parrainage inconnu.' });
         if (result.error === 'duplicate') return respond(res, 409, { error: 'Ce téléphone est déjà associé à un compte.' });
         await db.logout(token);
         return respond(res, 201, { profile: result.profile }, cookie(result.token));

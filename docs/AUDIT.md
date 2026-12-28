@@ -67,4 +67,14 @@ Le bouton « Toutes les catégories » ouvre et ferme un menu accessible au clav
 | --- | --- |
 | Après inscription ou connexion, l'utilisateur restait sur `connexion.html` et l'en-tête affichait toujours « Connexion ou inscription » | Redirection vers l'accueil avec message de bienvenue, en-tête « Mon compte · Prénom » synchronisé sur toutes les pages via `sessionStorage`, réinitialisation à la déconnexion |
 
-Vérifications : 16 tests Node réussis (`npm test`), 0 vulnérabilité (`npm audit`), 15 parcours Chromium réussis (`npm run test:browser`).
+## Espace client, suivi et parrainage classé
+
+| Élément | Réalisation |
+| --- | --- |
+| Compte client limité au formulaire de profil | Page `compte.html` avec onglets accessibles : informations modifiables, commandes et parrainage |
+| Aucun suivi de commande | Tables privées `orders` et `order_events`, frise en 6 étapes, historique horodaté, isolation stricte par client, mises à jour par CLI opérateur uniquement |
+| Aucun décompte | Date estimée de réception au Burkina Faso et décompte en jours/heures dans le fuseau `Africa/Ouagadougou` (GMT+0) |
+| Aucun parrainage | Code personnel unique, code saisi à l’inscription (`?parrain=`), seuil en base, attribution atomique verrouillée des 5 premiers lots par ordre d’atteinte du seuil, classement sans exposer les codes des autres parrains |
+| Données commerciales | Aucune commande, aucun parrain ni lot fictif : états vides explicites et outil d’exploitation `npm run order` |
+
+Vérifications : 23 tests Node réussis (`npm test`), 16 parcours Chromium réussis (`npm run test:browser`).

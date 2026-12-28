@@ -4,6 +4,7 @@ const { Pool } = require('pg');
 const { randomBytes } = require('node:crypto');
 const { validateProfile, normalizePhone, validPassword, passwordHash, verifyPassword,
   publicProfile, hashToken, SESSION_MS } = require('./accounts');
+const commerce = require('./commerce');
 
 function createPool() {
   const value = process.env.CHINA_DEAL_DATABASE_URL;
@@ -22,11 +23,18 @@ function createPool() {
 }
 
 // The adapter uses server-side credentials only. No database URL reaches the browser.
-function createPostgresAccounts(pool = createPool()) {
+function createPostgresAccounts(pool = createPool(), options = {}) {
   const one = async (sql, args) => (await pool.query(sql, args)).rows[0] || null;
   const clients = 'china_deal_private.clients';
   const sessions = 'china_deal_private.sessions';
   const limits = 'china_deal_private.rate_limits';
+  async function uniqueCode() {
+    for (let i = 0; i < 12; i++) {
+      const code = commerce.generateCode(randomBytes(8));
+      if (!await one('SELECT 1 FROM ' + clients + ' WHERE referral_code=$1', [code])) return code;
+    }
+    throw Error('Code de parrainage indisponible.');
+  }
   async function issue(id) {
     const now = Date.now();
     await pool.query('DELETE FROM ' + sessions + ' WHERE expires_at <= $1', [now]);
@@ -50,21 +58,31 @@ function createPostgresAccounts(pool = createPool()) {
     return Number(row.count) > limit;
   }
   return {
-    publicProfile, current, hitLimit,
-    async register(input, password) {
+    pool, publicProfile, current, hitLimit,
+    async register(input, password, referralCode) {
       const p = validateProfile(input);
       if (!p || !validPassword(password)) return { error: 'invalid' };
+      const code = commerce.normalizeCode(referralCode);
+      let sponsor = null;
+      if (referralCode !== undefined && referralCode !== null && String(referralCode).trim() !== '') {
+        if (!code) return { error: 'referral' };
+        sponsor = await one('SELECT id FROM ' + clients + ' WHERE referral_code=$1', [code]);
+        if (!sponsor) return { error: 'referral' };
+      }
+      const ownCode = await uniqueCode();
       const hash = await passwordHash(password);
       let row;
       try {
         row = await one('INSERT INTO ' + clients +
-          ' (last_name,first_name,phone,city,neighborhood,address,password_hash,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',
-          [p.lastName, p.firstName, p.phone, p.city, p.neighborhood, p.address, hash, Date.now()]);
+          ' (last_name,first_name,phone,city,neighborhood,address,password_hash,created_at,referral_code,referred_by) ' +
+          'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id',
+          [p.lastName, p.firstName, p.phone, p.city, p.neighborhood, p.address, hash, Date.now(), ownCode, sponsor?.id || null]);
       } catch (error) {
         if (error.code === '23505') return { error: 'duplicate' };
         throw error;
       }
-      return { token: await issue(row.id), profile: p };
+      if (sponsor && options.onReferral) await options.onReferral(sponsor.id);
+      return { token: await issue(row.id), profile: { ...p, referralCode: ownCode } };
     },
     async login(phone, password) {
       const normalized = normalizePhone(phone);

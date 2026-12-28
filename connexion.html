@@ -36,7 +36,7 @@
         </span>
       </div>
       <div class="top-bar-right">
-        <a class="top-action-btn" href="connexion.html">
+        <a class="top-action-btn" href="compte.html">
           <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.42 0-8 2.24-8 5v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1c0-2.76-3.58-5-8-5Z"/>
           </svg>
@@ -170,6 +170,7 @@
           </form>
           <form id="registerForm" class="stack-form" hidden>
             <div class="profile-fields"></div>
+            <label class="field">Code de parrainage (facultatif) <input name="referralCode" type="text" maxlength="12" placeholder="Ex : AB12CD34" autocomplete="off" /></label>
             <label class="field">Mot de passe <input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label>
             <p class="service-note">Au moins 10 caractères. Le téléphone sert d’identifiant de connexion.</p>
             <button class="btn-gold-pill" type="submit" disabled>Créer mon compte</button>
@@ -215,6 +216,7 @@
     </div>
   </footer>
   <script src="data.js"></script>
+  <script src="commerce.js"></script>
   <script src="catalogue.js"></script>
   <script src="script.js"></script>
   <script src="pages.js"></script>

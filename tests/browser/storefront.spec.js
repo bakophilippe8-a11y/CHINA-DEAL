@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const pages = ['index', 'categories', 'categorie', 'offres', 'recherche', 'produit', 'panier',
-  'connexion', 'contact', 'faq', 'a-propos'];
+  'compte', 'connexion', 'contact', 'faq', 'a-propos'];
 
 test('all pages load without browser errors or missing assets', async ({ page }) => {
   const errors = [];
@@ -141,8 +141,20 @@ test('account registration redirects home, header shows member, logout and login
   await page.locator('#loginForm').getByRole('button', { name: 'Se connecter' }).click();
   await expect(page).toHaveURL(/\/index\.html/);
   await expect(page.locator('#authHeaderLabel')).toContainText('TEST_PRENOM');
+  await page.goto('/compte.html');
+  await expect(page.locator('#accountWelcome')).toContainText('TEST_PRENOM');
+  await page.locator('#tabCommandes').click();
+  await expect(page.locator('#ordersRoot')).toContainText('Aucune commande');
+  await page.locator('#tabParrainage').click();
+  await expect(page.locator('#referralRoot')).toContainText('Mon code de parrainage');
+  await expect(page.locator('#referralRoot')).toContainText('Les 5 premiers parrains récompensés');
   await page.goto('/connexion.html');
   await expect(page.locator('#profileForm [name=city]')).toHaveValue('Ouahigouya');
+});
+test('registration accepts a sponsor code from the link', async ({ page }) => {
+  await page.goto('/connexion.html?parrain=AB12CD34');
+  await page.getByRole('button', { name: 'Inscription' }).click();
+  await expect(page.locator('#registerForm [name=referralCode]')).toHaveValue('AB12CD34');
 });
 test('stale cart entries are preserved until explicitly removed', async ({ page }) => {
   await page.goto('/');

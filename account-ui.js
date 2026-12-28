@@ -108,7 +108,9 @@
       button.disabled = true;
       message('Enregistrement en cours…');
       try {
-        const result = await request(url, method, Object.fromEntries(new FormData(form)));
+        const data = Object.fromEntries(new FormData(form));
+        if (form === register && !data.referralCode) delete data.referralCode;
+        const result = await request(url, method, data);
         render(result.profile);
         message(result.profile && !result.profile.neighborhood ? 'Ajoute ton quartier pour compléter ton profil.' : success);
         if (redirectHome) setTimeout(() => { window.location.href = 'index.html?bienvenue=1'; }, 350);
@@ -132,6 +134,11 @@
     } catch (error) { message(error.message, true); }
     finally { button.disabled = false; }
   });
+  const sponsor = new URLSearchParams(window.location.search).get('parrain');
+  if (sponsor && register.elements.referralCode) {
+    register.elements.referralCode.value = window.ChinaDealCommerce
+      ? window.ChinaDealCommerce.normalizeCode(sponsor) : '';
+  }
   retry.addEventListener('click', load);
   window.addEventListener('pageshow', (event) => { if (event.persisted) load(); });
   load();

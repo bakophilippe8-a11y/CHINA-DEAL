@@ -23,6 +23,21 @@ Les profils sont enregistrés uniquement dans PostgreSQL Supabase. Sans connexio
 
 Les mots de passe sont hachés avec scrypt. Les sessions utilisent des cookies HttpOnly et SameSite. Les tentatives sont limitées dans PostgreSQL (`china_deal_private.rate_limits`) : 200 requêtes par adresse IP et 10 tentatives de connexion ou d’inscription par numéro de téléphone sur 15 minutes. La vérification de possession du téléphone, la récupération du mot de passe et la gestion des droits d’un personnel distant restent à mettre en place avant une ouverture publique.
 
+## Espace « Mon compte », suivi et parrainage
+
+La page `compte.html` regroupe trois sections réservées au client connecté :
+
+- **Mes informations** : consultation et modification du profil (le changement de téléphone exige le mot de passe actuel).
+- **Mes commandes** : liste des commandes enregistrées, frise des étapes (confirmée → fournisseur → usine → en transit → arrivée au Burkina Faso → livrée), historique des événements et **décompte jusqu’à la réception au Burkina Faso** affiché en heure de Ouagadougou (GMT+0), par exemple « J-3 », « Demain : 24 h » ou « Aujourd’hui : 2 h ».
+- **Mon parrainage** : code personnel à partager, lien `connexion.html?parrain=CODE`, progression vers le seuil (5 filleuls inscrits par défaut, configurable dans `china_deal_private.referral_config`), classement des **5 premiers parrains à atteindre le seuil** et lots associés (1er ordinateur, 2e téléphone, 3e bon d’achat, 4e et 5e somme d’argent, modifiables dans `china_deal_private.referral_prizes`). Les codes des autres parrains ne sont jamais affichés.
+
+Aucune commande ni aucun parrain n’est inventé : les écrans affichent des états vides tant que les données réelles n’existent pas. Les commandes sont enregistrées et mises à jour uniquement par l’équipe via l’outil privé `npm run order` (voir `scripts/manage-orders.js`), jamais par une route publique :
+
+```sh
+npm run order -- --action create --phone +22670000000 --amount 15000 --arrival 2027-01-05T10:00:00Z
+npm run order -- --action update --ref CD-XXXX --status en_transit --note "Départ de l’usine"
+```
+
 ## Vérifications
 
 ```sh
