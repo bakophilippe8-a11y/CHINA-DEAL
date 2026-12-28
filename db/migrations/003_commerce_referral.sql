@@ -4,6 +4,11 @@ ALTER TABLE china_deal_private.clients ADD COLUMN IF NOT EXISTS referral_code te
 ALTER TABLE china_deal_private.clients ADD COLUMN IF NOT EXISTS referred_by bigint REFERENCES china_deal_private.clients(id);
 ALTER TABLE china_deal_private.clients ADD COLUMN IF NOT EXISTS qualified_at bigint;
 
+-- Give existing accounts a referral code without touching their passwords or profiles.
+UPDATE china_deal_private.clients
+SET referral_code = UPPER(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8))
+WHERE referral_code IS NULL;
+
 CREATE TABLE IF NOT EXISTS china_deal_private.referral_config (
   id smallint PRIMARY KEY CHECK (id = 1),
   threshold integer NOT NULL DEFAULT 5 CHECK (threshold >= 1)
