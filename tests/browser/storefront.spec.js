@@ -14,9 +14,7 @@ test('all pages load without browser errors or missing assets', async ({ page })
   for (const name of pages) {
     await page.goto('/' + name + '.html');
     await expect(page.locator('main')).toBeVisible();
-    if (!['connexion', 'inscription'].includes(name)) {
-      await expect(page.locator('header')).toBeVisible();
-    }
+    await expect(page.locator('header')).toBeVisible();
   }
   expect(errors).toEqual([]);
 });
@@ -48,7 +46,7 @@ test('empty catalogue filters and unavailable services remain honest', async ({ 
   await page.locator('#offerSort').selectOption('desc');
   await expect(page.locator('#offersGrid')).toContainText('Aucune référence');
   await page.goto('/connexion.html');
-  await expect(page.locator('.auth-form-side[data-view="login"] h1')).toHaveText('Connexion');
+  await expect(page.locator('.auth-col[data-side="login"] h1')).toHaveText('Connexion');
   await page.goto('/contact.html');
   await expect(page.locator('form textarea')).toHaveCount(0);
   await page.goto('/faq.html');
@@ -98,23 +96,24 @@ test('shared navigation stays aligned between home and catalogue', async ({ page
   await page.locator('#categoryMenu').getByRole('link', { name: 'Chaussures' }).click();
   await expect(page.locator('#catTitle')).toHaveText('Chaussures');
 });
-test('separate signup and login buttons in the header lead to dedicated pages', async ({ page }) => {
+test('both login and signup are visible at once with an animated highlight', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.auth-signup-link')).toHaveText('S’inscrire');
   await expect(page.locator('.auth-login-link')).toHaveText('Se connecter');
   await page.locator('.auth-login-link').click();
   await expect(page).toHaveURL(/\/connexion\.html/);
-  await expect(page.locator('#authTrack')).toHaveAttribute('data-view', 'login');
-  await expect(page.getByText('Pas encore de compte ?')).toBeVisible();
-  await page.getByRole('link', { name: 'Créer un compte' }).click();
-  await expect(page.locator('#authTrack')).toHaveAttribute('data-view', 'register');
-  await expect(page.locator('.auth-form-side[data-view="register"] h1')).toHaveText('Créer un compte');
+  await expect(page.locator('#loginForm')).toBeVisible();
+  await expect(page.locator('#registerForm')).toBeVisible();
+  await expect(page.locator('#authDuo')).toHaveAttribute('data-focus', 'login');
+  await page.locator('.auth-signup-link').click();
+  await expect(page.locator('#authDuo')).toHaveAttribute('data-focus', 'register');
+  await expect(page.locator('#loginForm')).toBeVisible();
+  await expect(page.locator('#registerForm')).toBeVisible();
   await expect(page.getByRole('button', { name: /Acheteur/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Commerçant/ })).toBeVisible();
-  await expect(page.locator('.auth-form-side[data-view="register"] .google-btn')).toContainText('Google');
-  await expect(page.getByText('Déjà un compte ?')).toBeVisible();
+  await expect(page.locator('.google-btn').first()).toContainText('Google');
   await page.getByRole('link', { name: 'Se connecter' }).last().click();
-  await expect(page.locator('#authTrack')).toHaveAttribute('data-view', 'login');
+  await expect(page.locator('#authDuo')).toHaveAttribute('data-focus', 'login');
 });
 test('email registration, automatic referral code, logout and email login', async ({ page }) => {
   const email = 'test.' + Date.now() + '@exemple.com';
@@ -159,24 +158,23 @@ test('registration accepts a sponsor code from the link', async ({ page }) => {
   await page.goto('/inscription.html?parrain=AB12CD34');
   await expect(page.locator('#registerForm [name=referralCode]')).toHaveValue('AB12CD34');
 });
-test('auth pages fit one screen without scrolling and animate between both sides', async ({ browser }) => {
-  for (const width of [1440, 1280, 375]) {
-    const page = await browser.newPage({ viewport: { width, height: 720 } });
-    const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4173';
+test('auth pages show both blocks without scrolling and animate the indicator', async ({ browser }) => {
+  const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4173';
+  for (const [width, height] of [[1440, 720], [1280, 720], [1440, 900]]) {
+    const page = await browser.newPage({ viewport: { width, height } });
+    for (const name of ['connexion', 'inscription']) {
+      await page.goto(base + '/' + name + '.html');
+      const diff = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+      expect(diff).toBeLessThanOrEqual(1);
+      await expect(page.locator('#loginForm')).toBeVisible();
+      await expect(page.locator('#registerForm')).toBeVisible();
+    }
     await page.goto(base + '/connexion.html');
-    const scroll = await page.evaluate(() => ({
-      vertical: document.documentElement.scrollHeight - innerHeight,
-      bodyOverflow: getComputedStyle(document.body).overflow
-    }));
-    expect(scroll.vertical).toBeLessThanOrEqual(1);
-    await expect(page.locator('#loginForm')).toBeVisible();
-    await page.locator('[data-switch="register"]').first().click();
-    await expect(page.locator('#authTrack')).toHaveAttribute('data-view', 'register');
-    await expect(page.locator('#registerForm')).toBeVisible();
-    const after = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
-    expect(after).toBeLessThanOrEqual(1);
-    const transform = await page.locator('#authTrack').evaluate((n) => getComputedStyle(n).transform);
-    expect(transform).not.toBe('none');
+    const before = await page.locator('.auth-indicator').evaluate((n) => getComputedStyle(n).transform);
+    await page.locator('.auth-signup-link').click();
+    await expect(page.locator('#authDuo')).toHaveAttribute('data-focus', 'register');
+    await expect.poll(() => page.locator('.auth-indicator').evaluate((n) => getComputedStyle(n).transform))
+      .not.toBe(before);
     await page.close();
   }
 });
@@ -252,9 +250,7 @@ test('skip link, footer, contrast and carousel targets are accessible', async ({
     await page.goto('/' + name + '.html');
     await expect(page.locator('.skip-link')).toHaveAttribute('href', '#contenu');
     await expect(page.locator('main#contenu')).toHaveCount(1);
-    if (!['connexion', 'inscription'].includes(name)) {
-      await expect(page.locator('footer')).toBeVisible();
-    }
+    await expect(page.locator('footer')).toBeVisible();
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /.+/);
     if (await page.locator('.bf-flag').count()) {
       await expect(page.locator('.bf-flag')).toHaveAttribute('role', 'img');
