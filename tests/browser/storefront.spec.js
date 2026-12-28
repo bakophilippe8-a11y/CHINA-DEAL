@@ -14,7 +14,9 @@ test('all pages load without browser errors or missing assets', async ({ page })
   for (const name of pages) {
     await page.goto('/' + name + '.html');
     await expect(page.locator('main')).toBeVisible();
-    await expect(page.locator('header')).toBeVisible();
+    if (!['connexion', 'inscription'].includes(name)) {
+      await expect(page.locator('header')).toBeVisible();
+    }
   }
   expect(errors).toEqual([]);
 });
@@ -46,7 +48,7 @@ test('empty catalogue filters and unavailable services remain honest', async ({ 
   await page.locator('#offerSort').selectOption('desc');
   await expect(page.locator('#offersGrid')).toContainText('Aucune référence');
   await page.goto('/connexion.html');
-  await expect(page.locator('h1')).toHaveText('Connexion');
+  await expect(page.locator('.auth-form-side[data-view="login"] h1')).toHaveText('Connexion');
   await page.goto('/contact.html');
   await expect(page.locator('form textarea')).toHaveCount(0);
   await page.goto('/faq.html');
@@ -102,17 +104,17 @@ test('separate signup and login buttons in the header lead to dedicated pages', 
   await expect(page.locator('.auth-login-link')).toHaveText('Se connecter');
   await page.locator('.auth-login-link').click();
   await expect(page).toHaveURL(/\/connexion\.html/);
-  await expect(page.locator('h1')).toHaveText('Connexion');
+  await expect(page.locator('#authTrack')).toHaveAttribute('data-view', 'login');
   await expect(page.getByText('Pas encore de compte ?')).toBeVisible();
   await page.getByRole('link', { name: 'Créer un compte' }).click();
-  await expect(page).toHaveURL(/\/inscription\.html/);
-  await expect(page.locator('h1')).toHaveText('Créer un compte');
+  await expect(page.locator('#authTrack')).toHaveAttribute('data-view', 'register');
+  await expect(page.locator('.auth-form-side[data-view="register"] h1')).toHaveText('Créer un compte');
   await expect(page.getByRole('button', { name: /Acheteur/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Commerçant/ })).toBeVisible();
-  await expect(page.locator('#googleBtn')).toContainText('Google');
+  await expect(page.locator('.auth-form-side[data-view="register"] .google-btn')).toContainText('Google');
   await expect(page.getByText('Déjà un compte ?')).toBeVisible();
   await page.getByRole('link', { name: 'Se connecter' }).last().click();
-  await expect(page).toHaveURL(/\/connexion\.html/);
+  await expect(page.locator('#authTrack')).toHaveAttribute('data-view', 'login');
 });
 test('email registration, automatic referral code, logout and email login', async ({ page }) => {
   const email = 'test.' + Date.now() + '@exemple.com';
@@ -156,6 +158,27 @@ test('email registration, automatic referral code, logout and email login', asyn
 test('registration accepts a sponsor code from the link', async ({ page }) => {
   await page.goto('/inscription.html?parrain=AB12CD34');
   await expect(page.locator('#registerForm [name=referralCode]')).toHaveValue('AB12CD34');
+});
+test('auth pages fit one screen without scrolling and animate between both sides', async ({ browser }) => {
+  for (const width of [1440, 1280, 375]) {
+    const page = await browser.newPage({ viewport: { width, height: 720 } });
+    const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4173';
+    await page.goto(base + '/connexion.html');
+    const scroll = await page.evaluate(() => ({
+      vertical: document.documentElement.scrollHeight - innerHeight,
+      bodyOverflow: getComputedStyle(document.body).overflow
+    }));
+    expect(scroll.vertical).toBeLessThanOrEqual(1);
+    await expect(page.locator('#loginForm')).toBeVisible();
+    await page.locator('[data-switch="register"]').first().click();
+    await expect(page.locator('#authTrack')).toHaveAttribute('data-view', 'register');
+    await expect(page.locator('#registerForm')).toBeVisible();
+    const after = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+    expect(after).toBeLessThanOrEqual(1);
+    const transform = await page.locator('#authTrack').evaluate((n) => getComputedStyle(n).transform);
+    expect(transform).not.toBe('none');
+    await page.close();
+  }
 });
 test('stale cart entries are preserved until explicitly removed', async ({ page }) => {
   await page.goto('/');
@@ -229,7 +252,9 @@ test('skip link, footer, contrast and carousel targets are accessible', async ({
     await page.goto('/' + name + '.html');
     await expect(page.locator('.skip-link')).toHaveAttribute('href', '#contenu');
     await expect(page.locator('main#contenu')).toHaveCount(1);
-    await expect(page.locator('footer')).toBeVisible();
+    if (!['connexion', 'inscription'].includes(name)) {
+      await expect(page.locator('footer')).toBeVisible();
+    }
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /.+/);
     if (await page.locator('.bf-flag').count()) {
       await expect(page.locator('.bf-flag')).toHaveAttribute('role', 'img');
