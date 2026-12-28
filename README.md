@@ -15,7 +15,11 @@ Ouvrir http://127.0.0.1:4173. La variable `PORT` permet de changer le port. Gard
 
 ## Comptes clients
 
-Depuis « Connexion ou inscription », choisir « Inscription » pour créer un compte ou « Connexion » pour accéder à un compte existant. Renseigner nom, prénom, téléphone, ville, quartier et adresse facultative. La ville et le quartier sont libres. Un numéro local de huit chiffres est normalisé avec l’indicatif +226. Le téléphone et le mot de passe permettent ensuite de se connecter.
+Deux boutons distincts figurent en haut de chaque page : **S’inscrire** (`inscription.html`) et **Se connecter** (`connexion.html`). Une fois connecté, ils laissent place à **Mon compte · Prénom** (`compte.html`) et **Se déconnecter**.
+
+L’inscription et la connexion acceptent une **adresse email ou un numéro de téléphone** (un numéro local de huit chiffres est normalisé avec l’indicatif +226), avec un mot de passe de 10 à 128 caractères. Renseigner nom, prénom, ville, quartier et adresse facultative ; la ville et le quartier sont libres. Chaque compte reçoit **automatiquement un code de parrainage unique** dès sa création.
+
+La connexion **« Continuer avec Google »** est prête (OAuth 2.1 avec PKCE, `state` et `code_verifier` en base, session HttpOnly) et s’active dès que `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` et `CHINA_DEAL_ORIGIN` (HTTPS) sont définis ; sans ces secrets, le bouton est désactivé et une note l’explique clairement. Pour l’activer : créer un client OAuth « Application Web » dans Google Cloud Console, ajouter `https://votre-domaine/api/google/callback` comme URI de redirection autorisée, puis renseigner les variables sur le serveur.
 
 Après une inscription ou une connexion réussie, le visiteur est redirigé vers l’accueil avec un message de bienvenue ; l’en-tête affiche « Mon compte · Prénom » sur toutes les pages, et « Connexion ou inscription » après déconnexion. Le prénom affiché est conservé uniquement dans `sessionStorage` de l’onglet, jamais dans `localStorage`.
 
@@ -55,7 +59,7 @@ Sur une machine disposant de Google Chrome, `PLAYWRIGHT_CHROME=1` permet d’uti
 - `script.js` initialise les services partagés et le carrousel manuel.
 - `pages.js` affiche les pages dynamiques avec des nœuds DOM et du texte pour les données variables.
 - Les pages HTML et `styles.css` portent l’identité visuelle. L’illustration locale se trouve dans `assets/marketplace.svg`.
-- `server.js` sert la vitrine et l’API locale. `accounts.js` et `accounts-api.js` gèrent les comptes et sessions. `account-ui.js` pilote les formulaires.
+- `server.js` sert la vitrine et l’API locale. `accounts.js`, `accounts-api.js` et `google-oauth.js` gèrent les comptes, sessions et Google. `auth-pages.js` pilote les pages de connexion et d’inscription, `compte-ui.js` l’espace client.
 - `clients.js` permet au responsable local de consulter les coordonnées sans afficher les mots de passe.
 - `tests/` contient les tests du domaine et les parcours Chromium.
 

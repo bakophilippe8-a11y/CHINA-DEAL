@@ -5,7 +5,7 @@ delete process.env.CHINA_DEAL_DATABASE_URL;
 delete process.env.CHINA_DEAL_ORIGIN;
 const { createServer } = require('../server');
 const { createTestStore } = require('./postgres-fixture');
-const { normalizePhone, validateProfile } = require('../accounts');
+const { normalizePhone, normalizeEmail, validateProfile, resolveIdentifier } = require('../accounts');
 let server;
 let origin;
 let sessionCookie;
@@ -34,6 +34,17 @@ test('phone and profile validation', () => {
   assert.equal(validateProfile({ ...profile, city: '' }), null);
   assert.equal(validateProfile({ ...profile, neighborhood: '' }), null);
   assert.equal(validateProfile({ ...profile, address: '' }).address, '');
+});
+test('email normalization and identifier resolution', () => {
+  assert.equal(normalizeEmail('  Bladers147@Gmail.COM '), 'bladers147@gmail.com');
+  assert.equal(normalizeEmail('not-an-email'), null);
+  assert.equal(normalizeEmail('a'.repeat(250) + '@x.com'), null);
+  const withEmail = validateProfile({ ...profile, phone: '', email: ' test@exemple.com ' });
+  assert.equal(withEmail.email, 'test@exemple.com');
+  assert.equal(withEmail.phone, null);
+  assert.deepEqual(resolveIdentifier('test@exemple.com'), { type: 'email', value: 'test@exemple.com' });
+  assert.deepEqual(resolveIdentifier('00000000'), { type: 'phone', value: '+22600000000' });
+  assert.equal(resolveIdentifier(''), null);
 });
 
 test('accounts fail closed without a PostgreSQL connection', async () => {

@@ -77,4 +77,13 @@ Le bouton « Toutes les catégories » ouvre et ferme un menu accessible au clav
 | Aucun parrainage | Code personnel unique, code saisi à l’inscription (`?parrain=`), seuil en base, attribution atomique verrouillée des 5 premiers lots par ordre d’atteinte du seuil, classement sans exposer les codes des autres parrains |
 | Données commerciales | Aucune commande, aucun parrain ni lot fictif : états vides explicites et outil d’exploitation `npm run order` |
 
-Vérifications : 23 tests Node réussis (`npm test`), 16 parcours Chromium réussis (`npm run test:browser`).
+## Parcours d’authentification séparé, email et Google
+
+| Constat | Correction |
+| --- | --- |
+| Un seul lien « Connexion ou inscription » et des onglets sur une même page | Deux boutons distincts **S’inscrire** / **Se connecter** dans l’en-tête, pages dédiées `inscription.html` et `connexion.html`, lien vers l’autre page en bas, choix Acheteur/Commerçant et « Mot de passe oublié » honnête |
+| Connexion par téléphone uniquement | Colonne `email` unique, identifiant email **ou** téléphone à l’inscription et à la connexion, contrainte `phone IS NOT NULL OR email IS NOT NULL` |
+| Aucune connexion Google | Flux OAuth 2.1 + PKCE (`/api/google/start`, `/api/google/callback`), `state` et `code_verifier` à usage unique en base, session HttpOnly, rattachement au parrain ; activé uniquement avec `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` et `CHINA_DEAL_ORIGIN` HTTPS |
+| Attribution du code de parrainage | Code unique généré pour chaque nouveau compte et attribué aux comptes existants par la migration 003 |
+
+Vérifications : 26 tests Node réussis (`npm test`), 16 parcours Chromium réussis (`npm run test:browser`), 0 vulnérabilité (`npm audit`).

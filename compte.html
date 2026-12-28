@@ -36,12 +36,12 @@
         </span>
       </div>
       <div class="top-bar-right">
-        <a class="top-action-btn" href="compte.html">
-          <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.42 0-8 2.24-8 5v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1c0-2.76-3.58-5-8-5Z"/>
-          </svg>
-          <span id="authHeaderLabel">Connexion ou inscription</span>
-        </a>
+        <a class="top-action-btn auth-signup-link" href="inscription.html">S’inscrire</a>
+        <span class="top-divider auth-guest-divider" aria-hidden="true"></span>
+        <a class="top-action-btn auth-login-link" href="connexion.html">Se connecter</a>
+        <a class="top-action-btn auth-member-link" href="compte.html" id="authHeaderLabel" hidden>Mon compte</a>
+        <span class="top-divider auth-member-divider" aria-hidden="true" hidden></span>
+        <button class="top-action-btn auth-logout-btn" type="button" id="headerLogoutBtn" hidden>Se déconnecter</button>
         <span class="top-divider" aria-hidden="true"></span>
         <a class="cart-btn" href="panier.html" aria-label="Aller au panier">
           <svg class="icon-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -165,14 +165,15 @@
     </section>
     <p id="accountStatus" class="account-feedback" role="status" aria-live="polite">Vérification du service des comptes…</p>
     <div class="account-tabs" role="tablist" aria-label="Sections du compte">
-      <button type="button" class="auth-tab active" id="tabInfos" role="tab" aria-selected="true" aria-controls="panelInfos">Mes informations</button>
-      <button type="button" class="auth-tab" id="tabCommandes" role="tab" aria-selected="false" aria-controls="panelCommandes">Mes commandes</button>
-      <button type="button" class="auth-tab" id="tabParrainage" role="tab" aria-selected="false" aria-controls="panelParrainage">Mon parrainage</button>
+      <button type="button" class="auth-tab active" id="tabInfos" data-panel="infos" role="tab" aria-selected="true" aria-controls="panelInfos">Mes informations</button>
+      <button type="button" class="auth-tab" id="tabCommandes" data-panel="commandes" role="tab" aria-selected="false" aria-controls="panelCommandes">Mes commandes</button>
+      <button type="button" class="auth-tab" id="tabParrainage" data-panel="parrainage" role="tab" aria-selected="false" aria-controls="panelParrainage">Mon parrainage</button>
     </div>
     <section id="panelInfos" class="content-card account-panel" role="tabpanel" aria-labelledby="tabInfos">
       <h2>Mes informations</h2>
       <form id="profileForm" class="stack-form">
         <div class="profile-fields"></div>
+        <label class="field">Adresse email <input name="email" type="email" readonly aria-readonly="true" /></label>
         <label class="field" id="currentPasswordField" hidden>Mot de passe actuel pour changer le téléphone
           <input name="password" type="password" autocomplete="current-password" maxlength="128">
         </label>
@@ -189,7 +190,7 @@
     <template id="profileFieldsTemplate">
       <label class="field">Nom <input name="lastName" autocomplete="family-name" required maxlength="100"></label>
       <label class="field">Prénom <input name="firstName" autocomplete="given-name" required maxlength="100"></label>
-      <label class="field">Téléphone <input name="phone" type="tel" autocomplete="tel" required maxlength="40" placeholder="+226"></label>
+      <label class="field">Téléphone <input name="phone" type="tel" autocomplete="tel" maxlength="40" placeholder="+226"></label>
       <label class="field">Ville ou localité <input name="city" autocomplete="address-level2" list="citySuggestions" required maxlength="120" placeholder="Votre ville"></label>
       <label class="field">Quartier <input name="neighborhood" autocomplete="address-level3" required maxlength="120" placeholder="Votre quartier"></label>
       <label class="field">Adresse détaillée (facultative) <textarea name="address" autocomplete="street-address" maxlength="300" rows="3"></textarea></label>

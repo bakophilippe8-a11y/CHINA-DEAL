@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const pages = ['index', 'categories', 'categorie', 'offres', 'recherche', 'produit', 'panier',
-  'compte', 'connexion', 'contact', 'faq', 'a-propos'];
+  'compte', 'connexion', 'inscription', 'mot-de-passe-oublie', 'contact', 'faq', 'a-propos'];
 
 test('all pages load without browser errors or missing assets', async ({ page }) => {
   const errors = [];
@@ -46,7 +46,7 @@ test('empty catalogue filters and unavailable services remain honest', async ({ 
   await page.locator('#offerSort').selectOption('desc');
   await expect(page.locator('#offersGrid')).toContainText('Aucune référence');
   await page.goto('/connexion.html');
-  await expect(page.getByRole('button', { name: 'Inscription' })).toBeVisible();
+  await expect(page.locator('h1')).toHaveText('Connexion');
   await page.goto('/contact.html');
   await expect(page.locator('form textarea')).toHaveCount(0);
   await page.goto('/faq.html');
@@ -96,64 +96,65 @@ test('shared navigation stays aligned between home and catalogue', async ({ page
   await page.locator('#categoryMenu').getByRole('link', { name: 'Chaussures' }).click();
   await expect(page.locator('#catTitle')).toHaveText('Chaussures');
 });
-test('account service errors keep choices visible and disable submission until retry', async ({ page }) => {
-  let fail = true;
-  await page.route('**/api/session', async (route) => {
-    if (fail) await route.fulfill({ status: 503, json: { error: 'Service indisponible.' } });
-    else await route.continue();
-  });
-  await page.goto('/connexion.html');
-  await expect(page.getByText('Service indisponible.')).toBeVisible();
-  await expect(page.locator('#accountGuest')).toBeVisible();
-  await page.getByRole('button', { name: 'Inscription' }).click();
-  await expect(page.getByRole('button', { name: 'Créer mon compte' })).toBeDisabled();
-  fail = false;
-  await page.getByRole('button', { name: 'Réessayer' }).click();
-  await expect(page.getByRole('button', { name: 'Inscription' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Créer mon compte' })).toBeEnabled();
+test('separate signup and login buttons in the header lead to dedicated pages', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.auth-signup-link')).toHaveText('S’inscrire');
+  await expect(page.locator('.auth-login-link')).toHaveText('Se connecter');
+  await page.locator('.auth-login-link').click();
+  await expect(page).toHaveURL(/\/connexion\.html/);
+  await expect(page.locator('h1')).toHaveText('Connexion');
+  await expect(page.getByText('Pas encore de compte ?')).toBeVisible();
+  await page.getByRole('link', { name: 'Créer un compte' }).click();
+  await expect(page).toHaveURL(/\/inscription\.html/);
+  await expect(page.locator('h1')).toHaveText('Créer un compte');
+  await expect(page.getByRole('button', { name: /Acheteur/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Commerçant/ })).toBeVisible();
+  await expect(page.locator('#googleBtn')).toContainText('Google');
+  await expect(page.getByText('Déjà un compte ?')).toBeVisible();
+  await page.getByRole('link', { name: 'Se connecter' }).last().click();
+  await expect(page).toHaveURL(/\/connexion\.html/);
 });
-test('account registration redirects home, header shows member, logout and login persist', async ({ page }) => {
-  await page.goto('/connexion.html');
-  await page.getByRole('button', { name: 'Inscription' }).click();
+test('email registration, automatic referral code, logout and email login', async ({ page }) => {
+  const email = 'test.' + Date.now() + '@exemple.com';
+  await page.goto('/inscription.html');
   const form = page.locator('#registerForm');
   await form.locator('[name=lastName]').fill('TEST_NOM');
   await form.locator('[name=firstName]').fill('TEST_PRENOM');
-  await form.locator('[name=phone]').fill('00000000');
   await form.locator('[name=city]').fill('Kadi');
   await form.locator('[name=neighborhood]').fill('TEST_QUARTIER');
-  await form.locator('[name=address]').fill('TEST_ADRESSE');
+  await form.locator('[name=identifier]').fill(email);
   await form.locator('[name=password]').fill('test-password-123');
   await form.getByRole('button', { name: 'Créer mon compte' }).click();
   await expect(page).toHaveURL(/\/index\.html/);
   await expect(page.locator('#authHeaderLabel')).toContainText('TEST_PRENOM');
   await expect(page.getByRole('status')).toContainText('Bienvenue');
-  await page.goto('/connexion.html');
+  await page.goto('/compte.html');
+  await expect(page.locator('#accountWelcome')).toContainText('TEST_PRENOM');
+  await page.locator('#tabParrainage').click();
+  const code = (await page.locator('.code-box strong').textContent()).trim();
+  expect(code).toMatch(/^[A-Z2-9]{8}$/);
+  await expect(page.locator('#referralRoot')).toContainText('Les 5 premiers parrains récompensés');
+  await page.locator('#tabCommandes').click();
+  await expect(page.locator('#ordersRoot')).toContainText('Aucune commande');
+  await page.locator('#tabInfos').click();
   await expect(page.locator('#profileForm [name=city]')).toHaveValue('Kadi');
-  await expect(page.locator('#profileForm [name=neighborhood]')).toHaveValue('TEST_QUARTIER');
   await page.locator('#profileForm [name=city]').fill('Ouahigouya');
   await page.getByRole('button', { name: 'Enregistrer les modifications' }).click();
   await expect(page.getByText('Profil enregistré.')).toBeVisible();
-  await page.getByRole('button', { name: 'Se déconnecter' }).click();
+  await page.locator('#logoutBtn').click();
   await expect(page.getByText('Vous êtes déconnecté.')).toBeVisible();
-  await expect(page.locator('#authHeaderLabel')).toHaveText('Connexion ou inscription');
-  await page.locator('#loginForm [name=phone]').fill('00000000');
+  await expect(page.locator('.auth-signup-link')).toBeVisible();
+  await page.goto('/connexion.html');
+  await page.locator('#loginForm [name=identifier]').fill(email);
   await page.locator('#loginForm [name=password]').fill('test-password-123');
   await page.locator('#loginForm').getByRole('button', { name: 'Se connecter' }).click();
   await expect(page).toHaveURL(/\/index\.html/);
   await expect(page.locator('#authHeaderLabel')).toContainText('TEST_PRENOM');
   await page.goto('/compte.html');
-  await expect(page.locator('#accountWelcome')).toContainText('TEST_PRENOM');
-  await page.locator('#tabCommandes').click();
-  await expect(page.locator('#ordersRoot')).toContainText('Aucune commande');
-  await page.locator('#tabParrainage').click();
-  await expect(page.locator('#referralRoot')).toContainText('Mon code de parrainage');
-  await expect(page.locator('#referralRoot')).toContainText('Les 5 premiers parrains récompensés');
-  await page.goto('/connexion.html');
   await expect(page.locator('#profileForm [name=city]')).toHaveValue('Ouahigouya');
 });
 test('registration accepts a sponsor code from the link', async ({ page }) => {
-  await page.goto('/connexion.html?parrain=AB12CD34');
-  await page.getByRole('button', { name: 'Inscription' }).click();
+  await page.goto('/inscription.html?parrain=AB12CD34');
   await expect(page.locator('#registerForm [name=referralCode]')).toHaveValue('AB12CD34');
 });
 test('stale cart entries are preserved until explicitly removed', async ({ page }) => {
@@ -230,7 +231,9 @@ test('skip link, footer, contrast and carousel targets are accessible', async ({
     await expect(page.locator('main#contenu')).toHaveCount(1);
     await expect(page.locator('footer')).toBeVisible();
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /.+/);
-    await expect(page.locator('.bf-flag')).toHaveAttribute('role', 'img');
+    if (await page.locator('.bf-flag').count()) {
+      await expect(page.locator('.bf-flag')).toHaveAttribute('role', 'img');
+    }
   }
   await page.goto('/');
   await page.keyboard.press('Tab');

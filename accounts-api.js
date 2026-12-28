@@ -1,4 +1,5 @@
 const { SESSION_MS } = require('./accounts.js');
+const googleOAuth = require('./google-oauth');
 const COOKIE = 'china_deal_session';
 const WINDOW_MS = 15 * 60 * 1000;
 const IP_LIMIT = 200;
@@ -98,7 +99,11 @@ function createAccountApi(accountStore) {
     if (!permittedHost(req)) return respond(res, 403, { error: 'Accès refusé.' });
     const routes = { '/api/session': 'GET', '/api/register': 'POST', '/api/login': 'POST',
       '/api/logout': 'POST', '/api/profile': 'PUT', '/api/account': 'GET',
-      '/api/orders': 'GET', '/api/referrals': 'GET' };
+      '/api/orders': 'GET', '/api/referrals': 'GET', '/api/google/config': 'GET',
+      '/api/google/start': 'GET', '/api/google/callback': 'GET' };
+    if (pathname.startsWith('/api/google/') && pathname !== '/api/google/config' &&
+        pathname !== '/api/google/start' && pathname !== '/api/google/callback')
+      return respond(res, 404, { error: 'Route inconnue.' });
     const orderMatch = /^\/api\/orders\/([A-Z0-9-]{4,40})$/.exec(pathname);
     if (!routes[pathname] && !orderMatch) return respond(res, 404, { error: 'Route inconnue.' });
     if (routes[pathname] && req.method !== routes[pathname]) return respond(res, 405, { error: 'Méthode refusée.' });
@@ -114,6 +119,50 @@ function createAccountApi(accountStore) {
     }
     try {
       const db = store();
+      if (pathname === '/api/google/config') {
+        return respond(res, 200, { enabled: googleOAuth.config().enabled });
+      }
+      if (pathname === '/api/google/start') {
+        const cfg = googleOAuth.config();
+        if (!cfg.enabled || !permittedHost(req)) return respond(res, 503, { error: 'Connexion Google non configurée.' });
+        const state = googleOAuth.randomState();
+        const verifier = googleOAuth.randomState() + googleOAuth.randomState();
+        const ref = new URL(req.url, 'http://localhost').searchParams.get('parrain');
+        const code = require('./commerce').normalizeCode(ref);
+        const sponsor = code ? await oneOrNull(db, 'SELECT id FROM china_deal_private.clients WHERE referral_code=$1', [code]) : null;
+        await db.saveOAuthState(state, verifier, sponsor?.id || null);
+        res.writeHead(302, { Location: googleOAuth.startUrl(state, verifier, cfg), 'Cache-Control': 'no-store' });
+        res.end();
+        return;
+      }
+      if (pathname === '/api/google/callback') {
+        const cfg = googleOAuth.config();
+        const url = new URL(req.url, 'http://localhost');
+        if (!cfg.enabled || !permittedHost(req)) {
+          res.writeHead(302, { Location: '/connexion.html?erreur=google', 'Cache-Control': 'no-store' }); res.end(); return;
+        }
+        const state = url.searchParams.get('state') || '';
+        const code = url.searchParams.get('code') || '';
+        const saved = await db.consumeOAuthState(state);
+        if (!saved || !code) {
+          res.writeHead(302, { Location: '/connexion.html?erreur=google', 'Cache-Control': 'no-store' }); res.end(); return;
+        }
+        try {
+          const google = await googleOAuth.exchange(code, saved.code_verifier, cfg);
+          const sponsor = saved.referral_by
+            ? await oneOrNull(db, 'SELECT referral_code FROM china_deal_private.clients WHERE id=$1', [saved.referral_by])
+            : null;
+          const result = await db.googleLogin({ ...google, referralCode: sponsor?.referral_code });
+          if (result.error) {
+            res.writeHead(302, { Location: '/connexion.html?erreur=google', 'Cache-Control': 'no-store' }); res.end(); return;
+          }
+          res.writeHead(302, { Location: '/index.html?bienvenue=1', 'Set-Cookie': cookie(result.token), 'Cache-Control': 'no-store' });
+          res.end();
+          return;
+        } catch {
+          res.writeHead(302, { Location: '/connexion.html?erreur=google', 'Cache-Control': 'no-store' }); res.end(); return;
+        }
+      }
       if (await limited(db, req, input, pathname))
         return respond(res, 429, { error: 'Trop de tentatives. Réessaie plus tard.' });
       const token = cookieValue(req);
@@ -134,7 +183,7 @@ function createAccountApi(accountStore) {
         return order ? respond(res, 200, { order }) : respond(res, 404, { error: 'Commande introuvable.' });
       }
       if (pathname === '/api/register') {
-        const result = await db.register(input, input.password, input.referralCode);
+        const result = await db.register(input, input.password, input.referralCode, input.identifier);
         if (result.error === 'invalid') return respond(res, 400, { error: 'Vérifie les champs et utilise un mot de passe de 10 à 128 caractères.' });
         if (result.error === 'referral') return respond(res, 400, { error: 'Code de parrainage inconnu.' });
         if (result.error === 'duplicate') return respond(res, 409, { error: 'Ce téléphone est déjà associé à un compte.' });
@@ -142,7 +191,7 @@ function createAccountApi(accountStore) {
         return respond(res, 201, { profile: result.profile }, cookie(result.token));
       }
       if (pathname === '/api/login') {
-        const result = await db.login(input.phone, input.password);
+        const result = await db.login(input.identifier || input.phone || input.email, input.password);
         if (!result) return respond(res, 401, { error: 'Téléphone ou mot de passe incorrect.' });
         await db.logout(token);
         return respond(res, 200, { profile: result.profile }, cookie(result.token));
@@ -165,5 +214,8 @@ function createAccountApi(accountStore) {
     }
   }
   return { handle, close() { return accounts?.close(); } };
+}
+async function oneOrNull(db, sql, args) {
+  return (await db.pool.query(sql, args)).rows[0] || null;
 }
 module.exports = { createAccountApi };

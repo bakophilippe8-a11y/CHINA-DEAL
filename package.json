@@ -4,7 +4,7 @@
   "private": true,
   "description": "Vitrine CHINA DEAL",
   "scripts": {
-    "test": "node --test tests/domain.test.js tests/commerce.test.js tests/accounts.test.js tests/postgres.test.js tests/commerce-api.test.js tests/connect-supabase.test.js",
+    "test": "node --test tests/domain.test.js tests/commerce.test.js tests/accounts.test.js tests/postgres.test.js tests/commerce-api.test.js tests/google-oauth.test.js tests/connect-supabase.test.js",
     "test:browser": "node tests/run-browser.js",
     "serve": "node server.js",
     "clients": "node clients.js",

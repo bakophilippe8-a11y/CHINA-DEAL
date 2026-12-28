@@ -14,6 +14,20 @@ function normalizePhone(value) {
   if (phone.startsWith('+226') && !/^\+226\d{8}$/.test(phone)) return null;
   return phone;
 }
+function normalizeEmail(value) {
+  if (typeof value !== 'string' || value.length > 254) return null;
+  const clean = value.trim().toLowerCase();
+  return /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(clean)
+    ? clean : null;
+}
+function resolveIdentifier(value) {
+  if (typeof value !== 'string') return null;
+  const email = normalizeEmail(value);
+  if (email) return { type: 'email', value: email };
+  const phone = normalizePhone(value);
+  if (phone) return { type: 'phone', value: phone };
+  return null;
+}
 function validateProfile(input) {
   if (!input || typeof input !== 'object') return null;
   const clean = (key, max) => typeof input[key] === 'string' && input[key].trim().length <= max &&
@@ -23,9 +37,13 @@ function validateProfile(input) {
   const city = clean('city', 120);
   const neighborhood = clean('neighborhood', 120);
   const address = input.address == null ? '' : clean('address', 300);
-  const phone = normalizePhone(input.phone);
-  return lastName && firstName && city && neighborhood && address !== null && phone
-    ? { lastName, firstName, phone, city, neighborhood, address } : null;
+  const phone = input.phone === undefined || input.phone === null || input.phone === '' ? null : normalizePhone(input.phone);
+  if (input.phone && !phone) return null;
+  const email = input.email === undefined || input.email === null || input.email === '' ? null : normalizeEmail(input.email);
+  if (input.email && !email) return null;
+  if (!phone && !email) return null;
+  return lastName && firstName && city && neighborhood && address !== null
+    ? { lastName, firstName, phone, email, city, neighborhood, address } : null;
 }
 function validPassword(value) {
   return typeof value === 'string' && value.length >= 10 && value.length <= 128;
@@ -43,8 +61,9 @@ async function verifyPassword(password, stored) {
 }
 function publicProfile(row) {
   if (!row) return null;
-  return { lastName: row.last_name, firstName: row.first_name, phone: row.phone, city: row.city,
-    neighborhood: row.neighborhood || '', address: row.address, referralCode: row.referral_code || '' };
+  return { lastName: row.last_name, firstName: row.first_name, phone: row.phone || '',
+    email: row.email || '', city: row.city, neighborhood: row.neighborhood || '',
+    address: row.address, referralCode: row.referral_code || '' };
 }
-module.exports = { normalizePhone, validateProfile, validPassword, SESSION_MS,
+module.exports = { normalizePhone, normalizeEmail, resolveIdentifier, validateProfile, validPassword, SESSION_MS,
   passwordHash, verifyPassword, publicProfile, hashToken };

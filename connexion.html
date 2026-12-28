@@ -5,8 +5,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Créez un compte ou connectez-vous à CHINA DEAL avec votre numéro de téléphone et votre mot de passe." />
-  <title>Connexion ou inscription — CHINA DEAL</title>
+  <meta name="description" content="Connectez-vous à votre compte CHINA DEAL avec votre email, votre téléphone ou Google." />
+  <title>Connexion — CHINA DEAL</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body data-page="connexion">
@@ -36,12 +36,12 @@
         </span>
       </div>
       <div class="top-bar-right">
-        <a class="top-action-btn" href="compte.html">
-          <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.42 0-8 2.24-8 5v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1c0-2.76-3.58-5-8-5Z"/>
-          </svg>
-          <span id="authHeaderLabel">Connexion ou inscription</span>
-        </a>
+        <a class="top-action-btn auth-signup-link" href="inscription.html">S’inscrire</a>
+        <span class="top-divider auth-guest-divider" aria-hidden="true"></span>
+        <a class="top-action-btn auth-login-link" href="connexion.html">Se connecter</a>
+        <a class="top-action-btn auth-member-link" href="compte.html" id="authHeaderLabel" hidden>Mon compte</a>
+        <span class="top-divider auth-member-divider" aria-hidden="true" hidden></span>
+        <button class="top-action-btn auth-logout-btn" type="button" id="headerLogoutBtn" hidden>Se déconnecter</button>
         <span class="top-divider" aria-hidden="true"></span>
         <a class="cart-btn" href="panier.html" aria-label="Aller au panier">
           <svg class="icon-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -151,55 +151,45 @@
     </div>
   </nav>
 
-  <main class="container inner-main" id="contenu">
-    <nav class="breadcrumb" aria-label="Fil d’Ariane"><a href="index.html">Accueil</a><span>/</span><span class="current">Connexion ou inscription</span></nav>
-    <div class="auth-page-wrap">
-      <div class="auth-page-header"><h1>Connexion ou inscription</h1><p>Inscription, connexion et informations de votre profil.</p></div>
-      <div class="auth-page-body">
-        <p id="accountStatus" class="account-feedback" role="status" aria-live="polite">Vérification du service des comptes…</p>
-        <div id="accountGuest">
-          <div class="account-tabs" aria-label="Accès au compte">
-            <button type="button" id="showLogin" aria-pressed="true">Connexion</button>
-            <button type="button" id="showRegister" aria-pressed="false">Inscription</button>
-          </div>
-          <p id="accountChoiceHint" class="service-note">Déjà inscrit ? Connectez-vous avec votre téléphone et votre mot de passe.</p>
-          <form id="loginForm" class="stack-form">
-            <label class="field">Téléphone <input name="phone" type="tel" autocomplete="username" required maxlength="40" placeholder="+226"></label>
-            <label class="field">Mot de passe <input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
-            <button class="btn-gold-pill" type="submit" disabled>Se connecter</button>
-          </form>
-          <form id="registerForm" class="stack-form" hidden>
-            <div class="profile-fields"></div>
-            <label class="field">Code de parrainage (facultatif) <input name="referralCode" type="text" maxlength="12" placeholder="Ex : AB12CD34" autocomplete="off" /></label>
-            <label class="field">Mot de passe <input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label>
-            <p class="service-note">Au moins 10 caractères. Le téléphone sert d’identifiant de connexion.</p>
-            <button class="btn-gold-pill" type="submit" disabled>Créer mon compte</button>
-          </form>
+  <main class="auth-split" id="contenu">
+    <section class="auth-side" aria-label="CHINA DEAL">
+      <div class="auth-side-inner">
+        <div class="auth-side-logo" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="14" fill="#e6a825"/><path d="M18 25h28l5 27H13z" fill="#0e0e0e"/><path d="M23 26v-8a9 9 0 0 1 18 0v8" stroke="#0e0e0e" stroke-width="4" stroke-linecap="round"/></svg>
         </div>
-        <div id="accountMember" hidden>
-          <h2>Mes informations</h2>
-          <form id="profileForm" class="stack-form">
-            <div class="profile-fields"></div>
-            <label class="field" id="currentPasswordField" hidden>Mot de passe actuel pour changer le téléphone
-              <input name="password" type="password" autocomplete="current-password" maxlength="128">
-            </label>
-            <button class="btn-gold-pill" type="submit">Enregistrer les modifications</button>
-          </form>
-          <button id="logoutBtn" class="btn-view-product account-logout" type="button">Se déconnecter</button>
-        </div>
-        <button id="accountRetry" class="btn-view-product" type="button" hidden>Réessayer</button>
-        <noscript><p>JavaScript est nécessaire pour accéder au compte client.</p></noscript>
+        <h2>Bon retour sur CHINA DEAL !</h2>
+        <p>Retrouvez vos informations, le suivi de vos commandes et votre classement de parrainage.</p>
+        <div class="auth-side-tags"><span>Burkina Faso</span><span>Commande accompagnée</span><span>Parrainage récompensé</span></div>
       </div>
-    </div>
-    <template id="profileFieldsTemplate">
-      <label class="field">Nom <input name="lastName" autocomplete="family-name" required maxlength="100"></label>
-      <label class="field">Prénom <input name="firstName" autocomplete="given-name" required maxlength="100"></label>
-      <label class="field">Téléphone <input name="phone" type="tel" autocomplete="tel" required maxlength="40" placeholder="+226"></label>
-      <label class="field">Ville ou localité <input name="city" autocomplete="address-level2" list="citySuggestions" required maxlength="120" placeholder="Votre ville"></label>
-      <label class="field">Quartier <input name="neighborhood" autocomplete="address-level3" required maxlength="120" placeholder="Votre quartier"></label>
-      <label class="field">Adresse détaillée (facultative) <textarea name="address" autocomplete="street-address" maxlength="300" rows="3"></textarea></label>
-    </template>
-    <datalist id="citySuggestions"><option value="Ouagadougou"></option><option value="Bobo-Dioulasso"></option><option value="Ouahigouya"></option></datalist>
+    </section>
+    <section class="auth-form-side">
+      <div class="auth-form-card">
+        <p id="authStatus" class="account-feedback" role="status" aria-live="polite" hidden></p>
+        <h1>Connexion</h1>
+        <p class="auth-subtitle">Accédez à votre espace CHINA DEAL et suivez vos commandes.</p>
+        <form id="loginForm" class="stack-form">
+          <label class="field">Adresse email ou téléphone
+            <input name="identifier" type="text" autocomplete="username" required maxlength="254" placeholder="Ex : vous@email.com ou +226 70 00 00 00" />
+          </label>
+          <div class="field-label-row">
+            <label for="loginPassword">Mot de passe</label>
+            <a href="mot-de-passe-oublie.html" class="auth-link-small">Mot de passe oublié ?</a>
+          </div>
+          <input id="loginPassword" name="password" type="password" autocomplete="current-password" required maxlength="128" class="auth-password-input" />
+          <button class="btn-gold-pill btn-full" type="submit" disabled>Se connecter</button>
+        </form>
+
+        <div class="auth-divider"><span>OU</span></div>
+        <button type="button" class="google-btn" id="googleBtn" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.4Z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.7-5.6-4H3.1v2.6A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.4 14.1a6 6 0 0 1 0-3.8V7.7H3.1a10 10 0 0 0 0 8.6l3.3-2.2Z"/><path fill="#EA4335" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.8-2.8A10 10 0 0 0 3.1 7.7l3.3 2.6C7.2 7.7 9.4 6 12 6Z"/></svg>
+          <span>Continuer avec Google</span>
+        </button>
+        <p class="service-note" id="googleNote" hidden>La connexion Google sera disponible dès la configuration du projet par l’équipe.</p>
+
+        <p class="auth-switch">Pas encore de compte ? <a href="inscription.html" class="auth-switch-link">Créer un compte</a></p>
+        <noscript><p class="service-note">JavaScript est nécessaire pour utiliser les comptes CHINA DEAL.</p></noscript>
+      </div>
+    </section>
   </main>
 
   <footer class="inner-footer">
@@ -220,7 +210,7 @@
   <script src="catalogue.js"></script>
   <script src="script.js"></script>
   <script src="pages.js"></script>
-  <script src="account-ui.js"></script>
+  <script src="auth-pages.js"></script>
 
 </body>
 </html>

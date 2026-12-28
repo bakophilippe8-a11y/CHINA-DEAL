@@ -11,7 +11,7 @@
   const referralRoot = byId('referralRoot');
   const tabs = [...document.querySelectorAll('[role="tab"]')];
   const panels = { infos: byId('panelInfos'), commandes: byId('panelCommandes'), parrainage: byId('panelParrainage') };
-  const fields = ['lastName', 'firstName', 'phone', 'city', 'neighborhood', 'address'];
+  const fields = ['lastName', 'firstName', 'phone', 'email', 'city', 'neighborhood', 'address'];
   let current = null;
 
   document.querySelectorAll('.profile-fields').forEach((target) => {
@@ -78,6 +78,7 @@
   }
   function renderProfile(profile) {
     current = profile;
+    if (window.ChinaDeal?.syncAuthHeader) window.ChinaDeal.syncAuthHeader(profile);
     fields.forEach((key) => { profileForm.elements[key].value = profile[key] || ''; });
     profileForm.elements.password.value = '';
     phoneChanged();
@@ -179,10 +180,11 @@
     progress.append(el('h3', '', 'Atteindre le seuil'),
       el('p', '', data.qualifiedCount + ' fill(e)ul' + (data.qualifiedCount > 1 ? 's' : '') +
         ' inscrit' + (data.qualifiedCount > 1 ? 's' : '') + ' avec ton code sur ' + data.threshold + ' requis.'));
-    const bar = el('div', 'progress-bar');
-    const fill = el('span', 'progress-fill');
-    fill.style.width = Math.min(100, Math.round((data.qualifiedCount / data.threshold) * 100)) + '%';
-    bar.append(fill);
+    const bar = el('div', 'progress-bar', undefined);
+    const filled = Math.min(data.threshold, data.qualifiedCount);
+    for (let i = 0; i < data.threshold; i++) {
+      bar.append(el('span', 'progress-segment' + (i < filled ? ' filled' : '')));
+    }
     progress.append(bar);
     progress.append(el('p', 'service-note', data.eligible
       ? 'Seuil atteint : tu participes au classement des meilleurs parrains.'
@@ -246,9 +248,7 @@
     logoutBtn.disabled = true;
     try {
       await request('/api/logout', 'POST', {});
-      try { sessionStorage.removeItem('china_deal_account_name'); } catch { /* blocked */ }
-      const label = byId('authHeaderLabel');
-      if (label) label.textContent = 'Connexion ou inscription';
+      if (window.ChinaDeal?.syncAuthHeader) window.ChinaDeal.syncAuthHeader(null);
       setGuest();
       message('Vous êtes déconnecté.');
     } catch (error) { message(error.message, true); }

@@ -39,11 +39,37 @@
   updateBadge();
   window.addEventListener('storage', updateBadge);
 
-  // Reflect the active session in the shared header on every page.
+  // Distinct "S'inscrire" / "Se connecter" for visitors, "Mon compte" / "Se déconnecter" for members.
+  const DISPLAY_KEY = 'china_deal_account_name';
+  function syncAuthHeader(profile) {
+    const name = typeof profile === 'string'
+      ? profile : (profile ? (profile.firstName || profile.name || '') : '');
+    const active = Boolean(name);
+    try {
+      if (active) sessionStorage.setItem(DISPLAY_KEY, name);
+      else sessionStorage.removeItem(DISPLAY_KEY);
+    } catch { /* Storage may be blocked. */ }
+    const label = document.getElementById('authHeaderLabel');
+    if (label) {
+      label.textContent = active ? 'Mon compte · ' + name : 'Mon compte';
+      label.hidden = !active;
+    }
+    document.querySelectorAll('.auth-signup-link, .auth-login-link, .auth-guest-divider')
+      .forEach((node) => { node.hidden = active; });
+    document.querySelectorAll('.auth-member-link, .auth-member-divider, .auth-logout-btn')
+      .forEach((node) => { node.hidden = !active; });
+  }
+  window.ChinaDeal.syncAuthHeader = syncAuthHeader;
   let accountName = '';
-  try { accountName = sessionStorage.getItem('china_deal_account_name') || ''; } catch { /* Storage may be blocked. */ }
-  const authLabel = document.getElementById('authHeaderLabel');
-  if (authLabel && accountName) authLabel.textContent = 'Mon compte · ' + accountName;
+  try { accountName = sessionStorage.getItem(DISPLAY_KEY) || ''; } catch { /* Storage may be blocked. */ }
+  syncAuthHeader(accountName || null);
+  document.getElementById('headerLogoutBtn')?.addEventListener('click', async () => {
+    try {
+      await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
+    } catch { /* Still clear the local view. */ }
+    syncAuthHeader(null);
+    if (document.body.dataset.page === 'compte') window.location.href = 'index.html';
+  });
   if (new URLSearchParams(window.location.search).has('bienvenue')) {
     notify(accountName
       ? 'Bienvenue ' + accountName + ' ! Votre compte est prêt.'

@@ -2,8 +2,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Pool } = require('pg');
 const { randomBytes } = require('node:crypto');
-const { validateProfile, normalizePhone, validPassword, passwordHash, verifyPassword,
-  publicProfile, hashToken, SESSION_MS } = require('./accounts');
+const { validateProfile, normalizePhone, normalizeEmail, resolveIdentifier, validPassword,
+  passwordHash, verifyPassword, publicProfile, hashToken, SESSION_MS } = require('./accounts');
 const commerce = require('./commerce');
 
 function createPool() {
@@ -59,8 +59,14 @@ function createPostgresAccounts(pool = createPool(), options = {}) {
   }
   return {
     pool, publicProfile, current, hitLimit,
-    async register(input, password, referralCode) {
-      const p = validateProfile(input);
+    async register(input, password, referralCode, identifier) {
+      const ident = identifier !== undefined ? identifier : input?.identifier;
+      const id = resolveIdentifier(ident);
+      const p = validateProfile({
+        ...input, identifier: undefined,
+        email: input?.email || (id?.type === 'email' ? id.value : undefined),
+        phone: input?.phone || (id?.type === 'phone' ? id.value : undefined)
+      });
       if (!p || !validPassword(password)) return { error: 'invalid' };
       const code = commerce.normalizeCode(referralCode);
       let sponsor = null;
@@ -74,9 +80,10 @@ function createPostgresAccounts(pool = createPool(), options = {}) {
       let row;
       try {
         row = await one('INSERT INTO ' + clients +
-          ' (last_name,first_name,phone,city,neighborhood,address,password_hash,created_at,referral_code,referred_by) ' +
-          'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id',
-          [p.lastName, p.firstName, p.phone, p.city, p.neighborhood, p.address, hash, Date.now(), ownCode, sponsor?.id || null]);
+          ' (last_name,first_name,phone,email,city,neighborhood,address,password_hash,created_at,referral_code,referred_by) ' +
+          'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id',
+          [p.lastName, p.firstName, p.phone, p.email, p.city, p.neighborhood, p.address, hash,
+            Date.now(), ownCode, sponsor?.id || null]);
       } catch (error) {
         if (error.code === '23505') return { error: 'duplicate' };
         throw error;
@@ -84,11 +91,13 @@ function createPostgresAccounts(pool = createPool(), options = {}) {
       if (sponsor && options.onReferral) await options.onReferral(sponsor.id);
       return { token: await issue(row.id), profile: { ...p, referralCode: ownCode } };
     },
-    async login(phone, password) {
-      const normalized = normalizePhone(phone);
-      if (!normalized || typeof password !== 'string' || password.length > 128) return null;
-      const row = await one('SELECT * FROM ' + clients + ' WHERE phone=$1', [normalized]);
-      if (!await verifyPassword(password, row?.password_hash) || !row) return null;
+    async login(identifier, password) {
+      const id = resolveIdentifier(identifier);
+      if (!id || typeof password !== 'string' || password.length > 128) return null;
+      const row = id.type === 'email'
+        ? await one('SELECT * FROM ' + clients + ' WHERE lower(email)=$1', [id.value])
+        : await one('SELECT * FROM ' + clients + ' WHERE phone=$1', [id.value]);
+      if (!row || !await verifyPassword(password, row.password_hash)) return null;
       return { token: await issue(row.id), profile: publicProfile(row) };
     },
     async update(token, input) {
@@ -100,13 +109,51 @@ function createPostgresAccounts(pool = createPool(), options = {}) {
           !await verifyPassword(input.password, row.password_hash))) return { error: 'password' };
       try {
         const updated = await one('UPDATE ' + clients +
-          ' SET last_name=$1,first_name=$2,phone=$3,city=$4,neighborhood=$5,address=$6 WHERE id=$7 RETURNING *',
-          [p.lastName, p.firstName, p.phone, p.city, p.neighborhood, p.address, row.id]);
+          ' SET last_name=$1,first_name=$2,phone=$3,email=$4,city=$5,neighborhood=$6,address=$7 WHERE id=$8 RETURNING *',
+          [p.lastName, p.firstName, p.phone, p.email, p.city, p.neighborhood, p.address, row.id]);
         return { profile: publicProfile(updated) };
       } catch (error) {
         if (error.code === '23505') return { error: 'duplicate' };
         throw error;
       }
+    },
+    async saveOAuthState(state, codeVerifier, sponsorId = null) {
+      await pool.query('DELETE FROM china_deal_private.oauth_states WHERE expires_at <= $1', [Date.now()]);
+      await pool.query('INSERT INTO china_deal_private.oauth_states (state_hash,code_verifier,referral_by,expires_at) VALUES ($1,$2,$3,$4)',
+        [hashToken(state), codeVerifier, sponsorId, Date.now() + 10 * 60 * 1000]);
+    },
+    async consumeOAuthState(state) {
+      if (typeof state !== 'string' || !/^[a-f0-9]{32,128}$/.test(state)) return null;
+      const row = await one('DELETE FROM china_deal_private.oauth_states WHERE state_hash=$1 AND expires_at>$2 RETURNING code_verifier,referral_by',
+        [hashToken(state), Date.now()]);
+      return row || null;
+    },
+    async googleLogin(google) {
+      const sub = typeof google.sub === 'string' && /^[0-9A-Za-z_-]{6,128}$/.test(google.sub) ? google.sub : null;
+      const email = normalizeEmail(google.email);
+      if (!sub || !email || google.email_verified !== true) return { error: 'invalid' };
+      const existing = await one('SELECT * FROM ' + clients + ' WHERE google_sub=$1 OR lower(email)=$2', [sub, email]);
+      if (existing) {
+        if (!existing.google_sub) {
+          await pool.query('UPDATE ' + clients + ' SET google_sub=$1 WHERE id=$2', [sub, existing.id]);
+        }
+        const row = await one('SELECT * FROM ' + clients + ' WHERE id=$1', [existing.id]);
+        return { token: await issue(row.id), profile: publicProfile(row) };
+      }
+      const code = commerce.normalizeCode(google.referralCode);
+      let sponsor = null;
+      if (code) sponsor = await one('SELECT id FROM ' + clients + ' WHERE referral_code=$1', [code]);
+      const ownCode = await uniqueCode();
+      const hash = await passwordHash(randomBytes(32).toString('hex'));
+      const firstName = (typeof google.given_name === 'string' ? google.given_name : '').trim().slice(0, 100) || email.split('@')[0];
+      const lastName = (typeof google.family_name === 'string' ? google.family_name : '').trim().slice(0, 100) || 'Client';
+      const row = await one('INSERT INTO ' + clients +
+        ' (last_name,first_name,email,google_sub,password_hash,city,neighborhood,address,created_at,referral_code,referred_by) ' +
+        'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id',
+        [lastName, firstName, email, sub, hash, '', '', '', Date.now(), ownCode, sponsor?.id || null]);
+      if (sponsor && options.onReferral) await options.onReferral(sponsor.id);
+      const created = await one('SELECT * FROM ' + clients + ' WHERE id=$1', [row.id]);
+      return { token: await issue(row.id), profile: publicProfile(created) };
     },
     async logout(token) {
       if (/^[a-f0-9]{64}$/.test(token || '')) await pool.query('DELETE FROM ' + sessions + ' WHERE token_hash=$1', [hashToken(token)]);

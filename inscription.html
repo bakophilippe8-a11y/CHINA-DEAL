@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Créez votre compte CHINA DEAL avec votre email, votre téléphone ou Google." />
+  <title>Créer un compte — CHINA DEAL</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-page="inscription">
+  <a class="skip-link" href="#contenu">Aller au contenu</a>
+  <!-- ================= TOP UTILITY BAR ================= -->
+  <div class="top-bar">
+    <div class="container top-bar-inner">
+      <div class="top-bar-left">
+        <span class="top-item">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M18 18.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm-10 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0ZM19.5 9.5h-2.5V6a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h.76a3 3 0 0 0 5.48 0h4.52a3 3 0 0 0 5.48 0H21a1 1 0 0 0 1-1v-4.2l-2.5-3.3Zm-.75 1.5 1.5 2H17v-2h1.75Z"/>
+          </svg>
+          Projet basé au Burkina Faso
+        </span>
+        <span class="top-item">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+          Paiements non activés
+        </span>
+        <span class="top-item">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2a8 8 0 0 0-8 8v5a3 3 0 0 0 3 3h1a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H6v-1a6 6 0 1 1 12 0v1h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h1v.25A2.75 2.75 0 0 1 14.25 21H12v1.5h2.25A4.25 4.25 0 0 0 18.5 18.25V18a3 3 0 0 0 1.5-2.6V10a8 8 0 0 0-8-8Z"/>
+          </svg>
+          Contact
+        </span>
+      </div>
+      <div class="top-bar-right">
+        <a class="top-action-btn auth-signup-link" href="inscription.html">S’inscrire</a>
+        <span class="top-divider auth-guest-divider" aria-hidden="true"></span>
+        <a class="top-action-btn auth-login-link" href="connexion.html">Se connecter</a>
+        <a class="top-action-btn auth-member-link" href="compte.html" id="authHeaderLabel" hidden>Mon compte</a>
+        <span class="top-divider auth-member-divider" aria-hidden="true" hidden></span>
+        <button class="top-action-btn auth-logout-btn" type="button" id="headerLogoutBtn" hidden>Se déconnecter</button>
+        <span class="top-divider" aria-hidden="true"></span>
+        <a class="cart-btn" href="panier.html" aria-label="Aller au panier">
+          <svg class="icon-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="9" cy="20" r="1.4" fill="currentColor" stroke="none"/>
+            <circle cx="18" cy="20" r="1.4" fill="currentColor" stroke="none"/>
+            <path d="M2.5 3.5h2.6l2.4 11.4a1.5 1.5 0 0 0 1.47 1.19h8.7a1.5 1.5 0 0 0 1.46-1.15L21 7.5H6"/>
+          </svg>
+          <span class="cart-badge" id="cartCount">0</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MAIN HEADER ================= -->
+  <header class="main-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand" aria-label="CHINA DEAL - Accueil">
+        <svg class="brand-bag" viewBox="0 0 74 64" fill="none" aria-hidden="true">
+          <path d="M12 19L41 14L49 54L6 58L12 19Z" fill="#EAA826"/>
+          <path d="M19 19C19 9 25 4 32 4C39 4 42 10 42 15" stroke="#111111" stroke-width="4" stroke-linecap="round"/>
+          <path d="M40 16C40 10 34 6 27 8C21 9.5 18 14 18 20" stroke="#111111" stroke-width="3.6" fill="none" stroke-linecap="round"/>
+          <path d="M28 21L56 17L65 55L20 57C29 51 35 42 35 31C35 27 33 23.5 28 21Z" fill="#0B0B0B"/>
+          <path d="M6 58C18 55 30 48 33 36C35 28 31 23 26 21L13 21L6 58Z" fill="url(#goldBagGrad)"/>
+          <defs>
+            <linearGradient id="goldBagGrad" x1="8" y1="22" x2="34" y2="54" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#F6BE45"/>
+              <stop offset="100%" stop-color="#E39E1A"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <div class="brand-text">
+          <div class="brand-wordmark">
+            <span class="brand-china">CHINA</span>
+            <span class="brand-deal">DEAL</span>
+          </div>
+          <span class="brand-tagline">Achetez malin, vivez mieux.</span>
+        </div>
+      </a>
+
+      <form class="search-form" id="searchForm" action="recherche.html" method="get" role="search">
+        <input
+          type="text"
+          id="searchInput"
+          name="q"
+          class="search-input"
+          placeholder="Rechercher un produit, une catégorie..."
+          aria-label="Rechercher un produit, une catégorie"
+        />
+        <button type="submit" class="search-btn" aria-label="Rechercher">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"/>
+            <path d="m20 20-3.8-3.8"/>
+          </svg>
+        </button>
+      </form>
+
+      <div class="header-right">
+        <span class="header-divider" aria-hidden="true"></span>
+        <div class="bf-badge">
+          <svg class="bf-flag" viewBox="0 0 60 40" role="img" aria-label="Drapeau du Burkina Faso">
+            <rect width="60" height="20" y="0" fill="#EF2B2D"/>
+            <rect width="60" height="20" y="20" fill="#009E49"/>
+            <polygon points="30,11.5 32.1,17.8 38.7,17.8 33.4,21.6 35.4,28 30,24.1 24.6,28 26.6,21.6 21.3,17.8 27.9,17.8" fill="#FCD116"/>
+          </svg>
+          <div class="bf-text">
+            <span>Le choix intelligent</span>
+            <span>pour tous au Burkina</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= NAVIGATION BAR ================= -->
+  <nav class="main-nav" aria-label="Navigation principale">
+    <div class="container nav-inner">
+      <a class="categories-trigger" href="categories.html">
+        <span class="trigger-left">
+          <svg class="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16"/>
+          </svg>
+          <span>Toutes les catégories</span>
+        </span>
+        <svg class="icon-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6"/>
+        </svg>
+      </a>
+
+      <ul class="nav-links" id="navLinks">
+        <li>
+          <a href="index.html" class="nav-link">
+            <svg class="icon-home" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 3 3 10.5h2.2V20a1 1 0 0 0 1 1h4.1v-5.5h3.4V21h4.1a1 1 0 0 0 1-1v-9.5H21L12 3Z"/>
+            </svg>
+            Accueil
+          </a>
+        </li>
+        <li class="nav-sep" aria-hidden="true"></li>
+        <li><a href="offres.html" class="nav-link">Catalogue</a></li>
+        <li class="nav-sep nav-sep-faint" aria-hidden="true"></li>
+        <li><a href="a-propos.html" class="nav-link">À Propos</a></li>
+        <li class="nav-sep" aria-hidden="true"></li>
+        <li><a href="faq.html" class="nav-link">FAQ</a></li>
+        <li class="nav-sep" aria-hidden="true"></li>
+        <li><a href="contact.html" class="nav-link">Contact</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <main class="auth-split" id="contenu">
+    <section class="auth-side" aria-label="CHINA DEAL">
+      <div class="auth-side-inner">
+        <div class="auth-side-logo" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="14" fill="#e6a825"/><path d="M18 25h28l5 27H13z" fill="#0e0e0e"/><path d="M23 26v-8a9 9 0 0 1 18 0v8" stroke="#0e0e0e" stroke-width="4" stroke-linecap="round"/></svg>
+        </div>
+        <h2>Rejoignez CHINA DEAL !</h2>
+        <p>Un espace client clair pour vos commandes, leur suivi jusqu’au Burkina Faso et votre parrainage.</p>
+        <div class="auth-side-tags"><span>Burkina Faso</span><span>Commande accompagnée</span><span>Parrainage récompensé</span></div>
+      </div>
+    </section>
+    <section class="auth-form-side">
+      <div class="auth-form-card">
+        <p id="authStatus" class="account-feedback" role="status" aria-live="polite" hidden></p>
+        <h1>Créer un compte</h1>
+        <p class="auth-subtitle">Choisissez comment vous souhaitez utiliser CHINA DEAL.</p>
+        <div class="account-type-grid" role="group" aria-label="Type de compte">
+          <button type="button" class="account-type-card active" id="typeBuyer" aria-pressed="true">
+            <strong>Acheteur</strong><span>Parcourez et commandez des produits</span>
+          </button>
+          <button type="button" class="account-type-card" id="typeSeller" aria-pressed="false">
+            <strong>Commerçant</strong><span>Ouvrez votre boutique (bientôt)</span>
+          </button>
+        </div>
+        <form id="registerForm" class="stack-form">
+          <div class="profile-fields"></div>
+          <label class="field">Adresse email ou téléphone
+            <input name="identifier" type="text" autocomplete="username" required maxlength="254" placeholder="Ex : vous@email.com ou +226 70 00 00 00" />
+          </label>
+          <label class="field">Code de parrainage (facultatif)
+            <input name="referralCode" type="text" maxlength="12" placeholder="Ex : AB12CD34" autocomplete="off" />
+          </label>
+          <label class="field">Mot de passe
+            <input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required placeholder="Au moins 10 caractères" />
+          </label>
+          <button class="btn-gold-pill btn-full" type="submit" disabled>Créer mon compte</button>
+        </form>
+        <template id="profileFieldsTemplate">
+          <label class="field">Nom <input name="lastName" autocomplete="family-name" required maxlength="100"></label>
+          <label class="field">Prénom <input name="firstName" autocomplete="given-name" required maxlength="100"></label>
+          <label class="field">Ville ou localité <input name="city" autocomplete="address-level2" required maxlength="120" placeholder="Votre ville"></label>
+          <label class="field">Quartier <input name="neighborhood" autocomplete="address-level3" required maxlength="120" placeholder="Votre quartier"></label>
+          <label class="field">Adresse détaillée (facultative) <textarea name="address" autocomplete="street-address" maxlength="300" rows="2"></textarea></label>
+        </template>
+
+        <div class="auth-divider"><span>OU</span></div>
+        <button type="button" class="google-btn" id="googleBtn" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.4Z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.7-5.6-4H3.1v2.6A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.4 14.1a6 6 0 0 1 0-3.8V7.7H3.1a10 10 0 0 0 0 8.6l3.3-2.2Z"/><path fill="#EA4335" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.8-2.8A10 10 0 0 0 3.1 7.7l3.3 2.6C7.2 7.7 9.4 6 12 6Z"/></svg>
+          <span>S’inscrire avec Google</span>
+        </button>
+        <p class="service-note" id="googleNote" hidden>La connexion Google sera disponible dès la configuration du projet par l’équipe.</p>
+
+        <p class="auth-switch">Déjà un compte ? <a href="connexion.html" class="auth-switch-link">Se connecter</a></p>
+        <noscript><p class="service-note">JavaScript est nécessaire pour utiliser les comptes CHINA DEAL.</p></noscript>
+      </div>
+    </section>
+  </main>
+
+  <footer class="inner-footer">
+    <div class="container inner-footer-inner">
+      <div><strong>CHINA DEAL</strong> — Achetez malin, vivez mieux. &copy; 2026 Burkina Faso</div>
+      <div class="inner-footer-links">
+        <a href="index.html">Accueil</a>
+        <a href="categories.html">Catégories</a>
+        <a href="offres.html">Catalogue</a>
+        <a href="a-propos.html">À Propos</a>
+        <a href="faq.html">FAQ</a>
+        <a href="contact.html">Contact</a>
+      </div>
+    </div>
+  </footer>
+  <script src="data.js"></script>
+  <script src="commerce.js"></script>
+  <script src="catalogue.js"></script>
+  <script src="script.js"></script>
+  <script src="pages.js"></script>
+  <script src="auth-pages.js"></script>
+
+</body>
+</html>
