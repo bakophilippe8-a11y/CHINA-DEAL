@@ -396,7 +396,7 @@ test('single rounded catalogue price, approximate search and product gallery', a
   await page.goto('/recherche.html?q=basktes');
   await expect(page.getByRole('heading', { name: 'Baskets TEST_A' })).toBeVisible();
   await page.goto('/produit.html?id=TEST_A');
-  await expect(page.locator('.detail-price')).toContainText(/4[\\s\\u00a0\\u202f]?350 FCFA/);
+  await expect(page.locator('.detail-price')).toContainText(/4[\s\u00a0\u202f]?350 FCFA/);
   await expect(page.locator('.detail-info .order-events')).toHaveCount(0);
   await expect(page.locator('.detail-info')).toContainText('Sneakers · Femme');
   await page.locator('.catalogue-preview').nth(1).click();
@@ -429,7 +429,7 @@ test('Détails link navigates to the matching product page', async ({ page }) =>
   ] } }));
   await page.goto('/categorie.html?cat=chaussures');
   await page.getByRole('link', { name: 'Détails' }).click();
-  await expect(page).toHaveURL(/\\/produit\\.html\\?id=DETAIL_TEST$/);
+  await expect(page).toHaveURL(/\/produit\.html\?id=DETAIL_TEST$/);
   await expect(page.getByRole('heading', { name: 'Produit test détails' })).toBeVisible();
 });
 test('catalogue fields are rendered as text', async ({ page }) => {
