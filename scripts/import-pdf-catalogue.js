@@ -12,6 +12,7 @@ async function main() {
   if (!Number.isSafeInteger(commission) || commission < 0) throw Error('Commission invalide.');
   if (publish && !commissionArg) throw Error('Préciser --commission pour publier.');
   const limitArg = process.argv.find((arg) => arg.startsWith('--limit='));
+  const sourceArg = process.argv.find((arg) => arg.startsWith('--source='));
   const limit = limitArg ? Number(limitArg.split('=')[1]) : null;
   if (limit !== null && (!Number.isSafeInteger(limit) || limit < 1)) throw Error('Limite invalide.');
   if (!directory) throw Error('Usage : node scripts/import-pdf-catalogue.js dossier [--publish]');
@@ -26,7 +27,8 @@ async function main() {
     seen.add(r.id);
   }
   const pool = createPool();
-  const selected = limit === null ? records : records.slice(0,limit);
+  const filtered = sourceArg ? records.filter((r) => r.sourceRef.startsWith(sourceArg.slice(9))) : records;
+  const selected = limit === null ? filtered : filtered.slice(0,limit);
   try {
     for (let offset=0;offset<selected.length;offset+=20) {
       const batch = selected.slice(offset,offset+20);

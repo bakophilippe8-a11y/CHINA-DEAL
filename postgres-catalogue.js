@@ -22,6 +22,8 @@ function createCatalogStore(pool) {
         description: r.description, price: r.price == null ? null : Number(r.price),
         imagePath: r.positions.length ? '/api/catalog/images/' + r.id + '/' + r.positions[0] : r.image_path,
         imagePaths: r.positions.map((pos) => '/api/catalog/images/' + r.id + '/' + pos),
+        catalogPriceCurrencies: Array.isArray(r.supplier_prices) ? r.supplier_prices
+          .map((p) => p.currency).filter((c) => ['USD','CNY'].includes(c)) : [],
         catalogPrices: Array.isArray(r.supplier_prices) ? r.supplier_prices.map((p) => p.saleXof)
           .filter((n) => Number.isSafeInteger(n) && n >= 0) : [] }));
     },

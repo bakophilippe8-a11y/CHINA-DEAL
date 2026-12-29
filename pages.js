@@ -213,7 +213,9 @@
       if (product.catalogPrices.length) {
         info.append(el('p', 'service-note', 'Prix indicatifs selon les quantités ou pointures. Conditions et disponibilité à confirmer.'));
         const prices = el('ul', 'order-events');
-        product.catalogPrices.forEach((p) => prices.append(el('li', '', d.price(p))));
+        const mixed = new Set(product.catalogPriceCurrencies).size > 1;
+        product.catalogPrices.forEach((p,i) => prices.append(el('li', '', d.price(p) +
+          (mixed && product.catalogPriceCurrencies[i] ? ' · conversion ' + product.catalogPriceCurrencies[i] : '')));
         info.append(prices);
       }
       if (product.imagePaths.length > 1) {

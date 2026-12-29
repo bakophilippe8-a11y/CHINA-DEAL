@@ -27,6 +27,8 @@
       price: Number.isSafeInteger(record.price) && record.price >= 0 ? record.price : null,
       imagePath: validImage(record.imagePath) ? record.imagePath : null,
       imagePaths: Array.isArray(record.imagePaths) ? record.imagePaths.filter(validImage).slice(0,4) : [],
+      catalogPriceCurrencies: Array.isArray(record.catalogPriceCurrencies) ? record.catalogPriceCurrencies
+        .filter((c) => ['USD','CNY'].includes(c)).slice(0,100) : [],
       catalogPrices: Array.isArray(record.catalogPrices) ? record.catalogPrices
         .filter((n) => Number.isSafeInteger(n) && n >= 0).slice(0,100) : []
     };
