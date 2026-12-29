@@ -208,6 +208,43 @@ test('compact auth layout: home button top-left and no desktop scroll at 1366x76
   }
 });
 
+test('auth rebalance: left block higher, right content lower, no duplicate button, readable dark logo', async ({ browser }) => {
+  const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4173';
+  for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+    const page = await browser.newPage({ viewport: { width, height } });
+    await page.goto(base + '/connexion.html');
+    const info = await page.evaluate(() => {
+      const slide = document.querySelector('.auth-slide');
+      const white = slide.querySelector('.auth-white-panel');
+      const dark = slide.querySelector('.auth-dark-panel');
+      const whiteLogo = white.querySelector('.auth-brand-name');
+      const darkLogo = dark.querySelector('.auth-brand-name');
+      const home = white.querySelector('.auth-home-btn');
+      const switchLink = white.querySelector('.auth-switch');
+      return {
+        scroll: document.documentElement.scrollHeight - innerHeight,
+        darkButtons: dark.querySelectorAll('.auth-dark-btn').length,
+        whiteTop: Math.round(whiteLogo.getBoundingClientRect().top),
+        darkTop: Math.round(darkLogo.getBoundingClientRect().top),
+        homeTop: Math.round(home.getBoundingClientRect().top),
+        switchBottom: Math.round(switchLink.getBoundingClientRect().bottom),
+        darkNameColor: getComputedStyle(darkLogo).color,
+        darkStrongColor: getComputedStyle(darkLogo.querySelector('strong')).color
+      };
+    });
+    expect(info.scroll).toBeLessThanOrEqual(1);
+    expect(info.darkButtons).toBe(0);
+    expect(info.homeTop).toBeLessThan(info.whiteTop);
+    expect(info.whiteTop).toBeLessThan(info.darkTop);
+    expect(info.switchBottom).toBeLessThanOrEqual(height);
+    expect(info.darkNameColor).toBe('rgb(255, 255, 255)');
+    expect(info.darkStrongColor).toBe('rgb(230, 168, 37)');
+    await expect(page.locator('.google-btn').first()).toBeDisabled();
+    await expect(page.getByRole('link', { name: 'Créer un compte' })).toBeVisible();
+    await page.close();
+  }
+});
+
 test('auth layout never clips content or overlaps the footer at any resolution', async ({ browser }) => {
   const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4173';
   for (const [width, height] of [[1440, 720], [1280, 720], [768, 1024], [375, 667]]) {
@@ -235,12 +272,7 @@ test('auth layout never clips content or overlaps the footer at any resolution',
       expect(await page.locator('.auth-dark-panel').first().textContent()).not.toMatch(/suivi|récompense/i);
     }
     await page.goto(base + '/connexion.html');
-    const btn = page.locator('.auth-dark-btn[data-switch="register"]');
-    await expect(btn).toBeVisible();
-    await btn.scrollIntoViewIfNeeded();
-    const box = await btn.boundingBox();
-    expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(box.y + box.height).toBeLessThanOrEqual(height + 1);
+    await expect(page.locator('.auth-dark-btn')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Créer un compte' })).toBeVisible();
     await page.getByRole('link', { name: 'Mot de passe oublié ?' }).click();
     await expect(page).toHaveURL(/\/mot-de-passe-oublie\.html/);

@@ -4989,7 +4989,7 @@ body[data-page="inscription"] .inner-main {
 .auth-white-inner {
   width: 100%;
   max-width: 390px;
-  margin: auto;
+  margin: 2px auto auto;
 }
 
 .auth-home-btn {
@@ -5034,6 +5034,11 @@ body[data-page="inscription"] .inner-main {
 
 .auth-brand-name strong {
   color: #e6a825;
+}
+
+/* White + gold logo on the dark panel for sufficient contrast. */
+.auth-dark-panel .auth-brand-name {
+  color: #ffffff;
 }
 
 .auth-white-inner h1 {
@@ -5171,7 +5176,7 @@ body[data-page="inscription"] .inner-main {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: 34px 28px 16px;
+  padding: 76px 28px 20px;
 }
 
 .auth-dark-inner {
@@ -5183,7 +5188,7 @@ body[data-page="inscription"] .inner-main {
 .auth-dark-panel .auth-logo {
   width: 44px;
   height: 44px;
-  margin: 0 auto 10px;
+  margin: 0 auto 8px;
 }
 
 .auth-dark-inner h2 {
@@ -5191,14 +5196,14 @@ body[data-page="inscription"] .inner-main {
   font-size: clamp(20px, 2vw, 26px);
   font-weight: 800;
   line-height: 1.25;
-  margin: 0 0 10px;
+  margin: 0 0 8px;
 }
 
 .auth-dark-inner p:not(.auth-brand-name) {
   color: #d8d2c7;
   font-size: 13.5px;
-  line-height: 1.55;
-  margin: 0 0 16px;
+  line-height: 1.45;
+  margin: 0 0 14px;
 }
 
 .auth-tags {
@@ -5206,7 +5211,7 @@ body[data-page="inscription"] .inner-main {
   gap: 7px;
   justify-content: center;
   flex-wrap: wrap;
-  margin-bottom: 18px;
+  margin-bottom: 0;
 }
 
 .auth-tags span {
@@ -5215,24 +5220,6 @@ body[data-page="inscription"] .inner-main {
   padding: 5px 11px;
   font-size: 11.5px;
   color: #e9d2a0;
-}
-
-.auth-dark-btn {
-  background: transparent;
-  border: 1.5px solid var(--gold);
-  border-radius: 999px;
-  padding: 10px 26px;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 700;
-  min-height: 42px;
-  transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
-}
-
-.auth-dark-btn:hover {
-  background: var(--gold);
-  color: #0e0e0e;
-  transform: translateY(-2px);
 }
 
 .account-feedback {
@@ -5275,7 +5262,7 @@ body[data-page="inscription"] .inner-main {
     padding: 14px 22px 20px;
   }
   .auth-dark-panel {
-    min-height: 220px;
+    min-height: 210px;
     padding: 28px 22px;
   }
 }
@@ -5308,7 +5295,6 @@ body[data-page="inscription"] .inner-main {
 @media (prefers-reduced-motion: reduce) {
   .auth-track,
   .auth-stage,
-  .auth-dark-btn,
   .auth-home-btn {
     transition: none;
     animation: none;

@@ -110,4 +110,14 @@ Le bouton « Toutes les catégories » ouvre et ferme un menu accessible au clav
 | Position du bouton Accueil | Sorti du bloc de formulaire dans une barre `.auth-panel-bar` dédiée (`position: static`), centrage du formulaire indépendant (`delta = 0`), aucune position absolue ni marge négative |
 | Cache CSS en développement | `Cache-Control: no-cache` hors production pour éviter qu'un ancien CSS décale le bouton après `git pull` ; `public, max-age=300` conservé en production |
 
-Vérifications : 26 tests Node réussis (`npm test`), 18 parcours Chromium réussis (`npm run test:browser`), 0 vulnérabilité (`npm audit`).
+## Rééquilibrage final de la connexion
+
+| Ajustement | Détail |
+| --- | --- |
+| Bloc gauche | `.auth-white-inner` ancré en haut sous la barre Accueil (`margin: 2px auto auto`) : logo à 131 px au lieu de ~175 px ; « Pas encore de compte ? » à 549 px, entièrement visible sans défilement |
+| Bloc droit | `padding-top: 76 px`, espacements verticaux réduits (h2 8 px, texte 14 px, tags sans marge basse) : logo à 174 px, équilibre gauche haut / droite bas, fond sombre inchangé |
+| Bouton dupliqué | Suppression de `.auth-dark-btn` (« Créer un compte » à droite et « Se connecter » dans la vue inscription) et du CSS associé ; lien « Pas encore de compte ? Créer un compte » conservé en bas du formulaire |
+| Contraste | `.auth-dark-panel .auth-brand-name` passé en blanc (`#ffffff`) avec « DEAL » or (`#e6a825`) au lieu du noir `#101010` illisible sur fond sombre |
+| Google | Implémentation OAuth 2.1 + PKCE réelle et vérifiée ; désactivée tant que `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` et `CHINA_DEAL_ORIGIN` (HTTPS) ne sont pas fournis |
+
+Vérifications : 26 tests Node réussis (`npm test`), 19 parcours Chromium réussis (`npm run test:browser`), 0 vulnérabilité (`npm audit`).
