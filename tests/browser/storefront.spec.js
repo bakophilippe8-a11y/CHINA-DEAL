@@ -168,6 +168,38 @@ test('registration accepts a sponsor code from the link', async ({ page }) => {
   await page.goto('/inscription.html?parrain=AB12CD34');
   await expect(page.locator('#registerForm [name=referralCode]')).toHaveValue('AB12CD34');
 });
+test('compact auth layout: home button top-left and no desktop scroll at 1366x768 / 1920x1080', async ({ browser }) => {
+  const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4173';
+  for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+    const page = await browser.newPage({ viewport: { width, height } });
+    await page.goto(base + '/connexion.html');
+    const info = await page.evaluate(() => {
+      const panel = document.querySelector('.auth-slide .auth-white-panel');
+      const home = panel.querySelector('.auth-home-btn');
+      const p = panel.getBoundingClientRect();
+      const b = home.getBoundingClientRect();
+      return {
+        scroll: document.documentElement.scrollHeight - innerHeight,
+        offsetLeft: Math.round(b.left - p.left),
+        offsetTop: Math.round(b.top - p.top),
+        formTop: Math.round(document.querySelector('#loginForm').getBoundingClientRect().top - p.top)
+      };
+    });
+    expect(info.scroll).toBeLessThanOrEqual(1);
+    expect(info.offsetLeft).toBeLessThanOrEqual(32);
+    expect(info.offsetTop).toBeLessThanOrEqual(28);
+    expect(info.formTop).toBeLessThan(300);
+    await expect(page.getByRole('link', { name: 'Mot de passe oublié ?' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Créer un compte' })).toBeVisible();
+    await page.locator('.auth-home-btn').first().click();
+    await expect(page).toHaveURL(/\/(index\.html)?$/);
+    await page.goto(base + '/connexion.html');
+    await page.getByRole('link', { name: 'Créer un compte' }).click();
+    await expect(page.locator('#authStage')).toHaveAttribute('data-view', 'register');
+    await page.close();
+  }
+});
+
 test('auth layout never clips content or overlaps the footer at any resolution', async ({ browser }) => {
   const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4173';
   for (const [width, height] of [[1440, 720], [1280, 720], [768, 1024], [375, 667]]) {

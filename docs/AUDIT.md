@@ -98,4 +98,14 @@ Le bouton « Toutes les catégories » ouvre et ferme un menu accessible au clav
 | Responsive | Formulaire prioritaire sur téléphone (avant le panneau sombre), grille une colonne sous 420 px, « Paiements non activés » conservé sur mobile, aucun débordement horizontal |
 | Tests | `playwright.config.js` force `Cache-Control: no-cache` pour éviter les CSS périmés pendant les tests |
 
-Vérifications : 26 tests Node réussis (`npm test`), 17 parcours Chromium réussis (`npm run test:browser`), 0 vulnérabilité (`npm audit`).
+## Compactage de l’écran de connexion
+
+| Ajustement | Détail |
+| --- | --- |
+| Bouton « ← Accueil » | Sorti du flux centré et placé en absolu en haut à gauche du panneau blanc (`top: 14px`, `left: 18px`), marge cohérente avec la mise en page |
+| Espaces supérieurs | `padding-block` de la page ramené de 24 à 10 px, alignement des deux colonnes en haut (`align-items: flex-start`, retrait de `margin: auto`), en-tête du formulaire remonté |
+| Formulaire | Espacements harmonisés (`gap: 9 px`, champs 40 px de hauteur minimale, marges réduites de façon mesurée) sans serrer l’interface |
+| Panneau sombre | Bloc de présentation remonté (`padding-top: 38 px` au lieu du centrage vertical), hiérarchie typographique conservée |
+| Desktop | Aucun défilement vertical à 1366×768 et 1920×1080 (`scroll = 0`), pied de page placé juste après le contenu |
+
+Vérifications : 26 tests Node réussis (`npm test`), 18 parcours Chromium réussis (`npm run test:browser`), 0 vulnérabilité (`npm audit`).
