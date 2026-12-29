@@ -15,7 +15,9 @@ Préparer un fichier JSON contenant un tableau de références. Chaque entrée p
 | `name` | Nom validé, 200 caractères maximum |
 | `sourceRef` | Référence du document et page, ou URL fournisseur, conservée côté serveur |
 | `description` | Texte vérifié, facultatif |
-| `price` | Prix confirmé en FCFA, entier positif ou nul, ou `null` si inconnu |
+| `price` | Prix public confirmé en FCFA, entier positif ou nul, ou `null` si inconnu |
+| `audience` | Pour les chaussures uniquement : `homme`, `femme` ou `unisexe`, seulement si confirmé |
+| `shoeType` | Pour les chaussures uniquement : `sneakers`, `sport`, `ballerines`, `tissees`, `mocassins`, `ville`, `sandales` ou `autres`, seulement si confirmé |
 | `imagePath` | Facultatif, chemin `/assets/catalogue/IDENTIFIANT.jpg` ou extension jpeg, png, webp, avif |
 
 Placer les images autorisées dans `assets/catalogue/` avant l’import. Les visuels doivent être inclus dans le déploiement du serveur. Aucun téléchargement automatique depuis une URL n’est effectué.
@@ -44,7 +46,9 @@ L’outil `scripts/import-pdf-catalogue.js` importe un dossier contenant `produc
 node scripts/import-pdf-catalogue.js chemin/vers/dossier --publish --commission=500
 ```
 
-La commission est ajoutée à chaque tarif converti. Lorsque plusieurs tarifs figurent dans la source, la fiche affiche leur fourchette et rappelle que le tarif applicable et la disponibilité restent à confirmer. Les miniatures sont accessibles uniquement pour les fiches publiées. L’option `--limit=20` permet de vérifier un premier lot.
+La commission est ajoutée à chaque tarif converti. Lorsqu'une source contient plusieurs variantes tarifaires, le site retient un seul prix public : le tarif fournisseur le plus élevé, commission incluse, arrondi au multiple de 10 FCFA supérieur. Le détail fournisseur reste privé côté serveur. La disponibilité reste à confirmer. Les miniatures sont accessibles uniquement pour les fiches publiées.
+
+Pour les chaussures, renseigner `audience` et `shoeType` uniquement lorsque le fournisseur confirme ces caractéristiques. Les filtres Homme, Femme, Unisexe et les modèles s'appuient sur ces champs ; une fiche non classifiée reste visible dans « Tous » et ne doit pas être attribuée automatiquement à un public. L’option `--limit=20` permet de vérifier un premier lot.
 
 ## Mettre à jour les noms des fiches PDF
 
