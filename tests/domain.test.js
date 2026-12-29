@@ -32,15 +32,18 @@ test('price validation, search normalization and absent prices', () => {
   assert.equal(d.search([record({ name: 'ÉTÉ' })], 'ete').length, 1);
   assert.equal(d.search([record()], 'inconnu').length, 0);
 });
-test('public prices round upward to the next ten and shoe metadata is explicit', () => {
-  assert.equal(d.roundPrice(4057), 4060);
+test('public prices round upward to the next fifty and shoe metadata is explicit', () => {
+  assert.equal(d.roundPrice(3050), 3050);
+  assert.equal(d.roundPrice(3350), 3350);
+  assert.equal(d.roundPrice(3460), 3500);
+  assert.equal(d.roundPrice(4057), 4100);
   assert.equal(d.roundPrice(4346), 4350);
   assert.equal(d.roundPrice(4300), 4300);
   assert.equal(d.roundPrice(null), null);
   assert.equal(d.price(4346).replace(/[\s\u00a0\u202f]/g, ''), '4350FCFA');
   const shoe = d.validateProduct(record({ categorySlug: 'chaussures', price: 4057,
     audience: 'femme', shoeType: 'ballerines' }));
-  assert.equal(shoe.price, 4060);
+  assert.equal(shoe.price, 4100);
   assert.equal(shoe.audience, 'femme');
   assert.equal(shoe.shoeType, 'ballerines');
   const unknown = d.validateProduct(record({ categorySlug: 'chaussures', audience: 'maybe', shoeType: 'unknown' }));
