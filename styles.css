@@ -5273,3 +5273,40 @@ body[data-page="inscription"] .inner-main {
 .catalogue-more { grid-column: 1 / -1; justify-self: center; }
 .catalogue-gallery { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
 .catalogue-preview { width: 64px; height: 64px; border: 1px solid #ddd; background: #fff; cursor: pointer; }
+
+
+/* ================= SHOE CATALOGUE FILTERS ================= */
+.shoe-filters {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0 20px;
+  padding: 16px 18px;
+  background: #fafafa;
+  border: 1px solid #e7e2d7;
+  border-radius: 12px;
+}
+.shoe-filters[hidden] { display: none; }
+.shoe-filter-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.shoe-filter-heading {
+  min-width: 145px;
+  color: #252525;
+  font-size: 13px;
+  font-weight: 800;
+}
+.shoe-filter-group .filter-pills { display: flex; flex-wrap: wrap; gap: 7px; }
+.product-meta-labels {
+  margin: 5px 0 8px;
+  color: #75500b;
+  font-size: 12px;
+  font-weight: 700;
+}
+@media (max-width: 560px) {
+  .shoe-filters { padding: 12px; }
+  .shoe-filter-group { align-items: flex-start; flex-direction: column; gap: 7px; }
+  .shoe-filter-heading { min-width: 0; }
+}
