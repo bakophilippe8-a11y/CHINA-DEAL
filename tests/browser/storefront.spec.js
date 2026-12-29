@@ -329,12 +329,9 @@ test('mobile layout and manual carousel are keyboard accessible', async ({ page 
   }
 });
 test('published reference rendering and cart flow with isolated test records', async ({ page }) => {
-  await page.route('**/data.js', async (route) => {
-    const response = await route.fetch();
-    const body = (await response.text()).replace('const CATALOG = [];',
-      "const CATALOG = [{id:'TEST_A',name:'TEST_A',categorySlug:'chaussures',description:'TEST'}];");
-    await route.fulfill({ response, body });
-  });
+  await page.route('**/api/catalog', (route) => route.fulfill({ json: { products: [
+    { id: 'TEST_A', name: 'TEST_A', categorySlug: 'chaussures', description: 'TEST', price: 123 }
+  ] } }));
   await page.goto('/produit.html?id=TEST_A');
   await expect(page.getByRole('heading', { name: 'TEST_A' })).toBeVisible();
   await page.getByRole('button', { name: 'Augmenter la quantité' }).click();
@@ -362,13 +359,84 @@ test('catalogue failure can be retried', async ({ page }) => {
   await page.getByRole('button', { name: 'Réessayer' }).click();
   await expect(page.locator('.cat-directory-card')).toHaveCount(5);
 });
+test('order request retains its retry key and clears the cart only after success', async ({ page }) => {
+  await page.route('**/api/catalog', (route) => route.fulfill({ json: { products: [
+    { id: 'TEST_A', name: 'TEST_A', categorySlug: 'chaussures', price: 123 }
+  ] } }));
+  const keys = [];
+  await page.route('**/api/orders', async (route) => {
+    const body = route.request().postDataJSON();
+    keys.push(body.requestKey);
+    await route.fulfill(keys.length === 1
+      ? { status: 503, json: { error: 'Service indisponible.' } }
+      : { status: 201, json: { ref: 'CD-TEST' } });
+  });
+  await page.goto('/produit.html?id=TEST_A');
+  await page.getByRole('button', { name: 'Ajouter au panier' }).click();
+  await page.getByRole('link', { name: 'Voir le panier' }).click();
+  const send = page.getByRole('button', { name: 'Envoyer une demande' });
+  await send.click();
+  await expect(page.getByRole('status')).toContainText('Service indisponible');
+  await send.click();
+  await expect(page.locator('#cartPageRoot')).toContainText('Demande reçue');
+  expect(keys[0]).toBe(keys[1]);
+  await page.reload();
+  await expect(page.locator('#cartPageRoot')).toContainText('Votre panier est vide');
+});
+test('single rounded catalogue price, approximate search and product gallery', async ({ page }) => {
+  const imagePaths = ['/api/catalog/images/TEST_A/0', '/api/catalog/images/TEST_A/1'];
+  await page.route('**/api/catalog', (route) => route.fulfill({ json: { products: [
+    { id: 'TEST_A', name: 'Baskets TEST_A', categorySlug: 'chaussures', price: 4346,
+      audience: 'femme', shoeType: 'sneakers', imagePath: imagePaths[0], imagePaths,
+      catalogPrices: [4057, 4346] }
+  ] } }));
+  await page.route('**/api/catalog/images/TEST_A/*', (route) => route.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="gold"/></svg>'
+  }));
+  await page.goto('/recherche.html?q=basktes');
+  await expect(page.getByRole('heading', { name: 'Baskets TEST_A' })).toBeVisible();
+  await page.goto('/produit.html?id=TEST_A');
+  await expect(page.locator('.detail-price')).toContainText(/4[\s\u00a0\u202f]?350 FCFA/);
+  await expect(page.locator('.detail-info .order-events')).toHaveCount(0);
+  await expect(page.locator('.detail-info')).toContainText('Sneakers · Femme');
+  await page.locator('.catalogue-preview').nth(1).click();
+  await expect(page.locator('.detail-visual img')).toHaveAttribute('src', imagePaths[1]);
+});
+
+test('shoe category separates audience and shoe models without guessing unknown records', async ({ page }) => {
+  await page.route('**/api/catalog', (route) => route.fulfill({ json: { products: [
+    { id: 'MEN_SPORT', name: 'Chaussures sport homme', categorySlug: 'chaussures', price: 1000, audience: 'homme', shoeType: 'sport' },
+    { id: 'WOMEN_BALLET', name: 'Ballerines femme', categorySlug: 'chaussures', price: 2000, audience: 'femme', shoeType: 'ballerines' },
+    { id: 'WOMEN_SNEAKER', name: 'Sneakers femme', categorySlug: 'chaussures', price: 3000, audience: 'femme', shoeType: 'sneakers' },
+    { id: 'UNKNOWN_SHOE', name: 'Modèle à classer', categorySlug: 'chaussures', price: 4000 }
+  ] } }));
+  await page.goto('/categorie.html?cat=chaussures');
+  await expect(page.locator('#catGrid .product-card')).toHaveCount(4);
+  await page.getByRole('button', { name: 'Homme' }).click();
+  await expect(page.locator('#catGrid .product-card')).toHaveCount(1);
+  await expect(page.locator('#catGrid')).toContainText('Chaussures sport homme');
+  await page.getByRole('button', { name: 'Femme' }).click();
+  await expect(page.locator('#catGrid .product-card')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Ballerines', exact: true }).click();
+  await expect(page.locator('#catGrid .product-card')).toHaveCount(1);
+  await expect(page.locator('#catGrid')).toContainText('Ballerines femme');
+});
+
+test('Détails link navigates to the matching product page', async ({ page }) => {
+  await page.route('**/api/catalog', (route) => route.fulfill({ json: { products: [
+    { id: 'DETAIL_TEST', name: 'Produit test détails', categorySlug: 'chaussures',
+      audience: 'homme', shoeType: 'mocassins', price: 1250 }
+  ] } }));
+  await page.goto('/categorie.html?cat=chaussures');
+  await page.getByRole('link', { name: 'Détails' }).click();
+  await expect(page).toHaveURL(/\/produit\.html\?id=DETAIL_TEST$/);
+  await expect(page.getByRole('heading', { name: 'Produit test détails' })).toBeVisible();
+});
 test('catalogue fields are rendered as text', async ({ page }) => {
-  await page.route('**/data.js', async (route) => {
-    const response = await route.fetch();
+  await page.route('**/api/catalog', async (route) => {
     const record = { id: 'TEST_X', name: '<img src=x onerror=alert(1)>', categorySlug: 'chaussures',
       description: '<script>alert(1)</script>' };
-    const body = (await response.text()).replace('const CATALOG = [];', 'const CATALOG = ' + JSON.stringify([record]) + ';');
-    await route.fulfill({ response, body });
+    await route.fulfill({ json: { products: [record] } });
   });
   await page.goto('/produit.html?id=TEST_X');
   await expect(page.locator('.detail-info h1')).toHaveText('<img src=x onerror=alert(1)>');

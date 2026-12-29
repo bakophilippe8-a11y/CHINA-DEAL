@@ -71,7 +71,8 @@
     message('Connecte-toi ou crée un compte pour accéder à ton espace.');
   }
   function phoneChanged() {
-    const changed = Boolean(current && profileForm.elements.phone.value.trim() !== current.phone);
+    const changed = Boolean(current && (profileForm.elements.phone.value.trim() !== current.phone ||
+      profileForm.elements.email.value.trim() !== current.email));
     byId('currentPasswordField').hidden = !changed;
     profileForm.elements.password.required = changed;
     if (!changed) profileForm.elements.password.value = '';
@@ -91,6 +92,7 @@
   }
 
   function statusLabel(status) {
+    if (status === 'en_attente') return 'En attente de confirmation';
     const step = commerce.ORDER_STEPS.find((s) => s.status === status);
     if (step) return step.label;
     return status === 'annulee' ? 'Commande annulée' : status;
@@ -102,7 +104,7 @@
       const empty = el('div', 'content-card empty-state');
       empty.append(el('h3', '', 'Aucune commande pour le moment'),
         el('p', '', 'Vos commandes validées et leur suivi apparaîtront ici dès leur enregistrement.'),
-        el('p', 'service-note', 'La commande et le paiement en ligne ne sont pas encore activés.'));
+        el('p', 'service-note', 'Les demandes envoyées depuis le panier apparaîtront ici.'));
       ordersRoot.append(empty);
       return;
     }
@@ -139,6 +141,12 @@
     root.replaceChildren();
     root.append(el('h3', '', 'Suivi de la commande ' + order.ref));
     if (order.status === 'annulee') root.append(el('p', '', 'Cette commande a été annulée.'));
+    if (order.items?.length) {
+      const items = el('ul', 'order-events');
+      for (const item of order.items) items.append(el('li', '', (item.name || item.id) + ' × ' + item.qty +
+        (Number.isSafeInteger(item.price) ? ' · ' + price(item.price) : '')));
+      root.append(el('h4', '', 'Articles'), items);
+    }
     const steps = el('ol', 'order-steps');
     order.steps.forEach((step) => {
       const li = el('li', 'order-step' + (step.done ? ' done' : ''));
@@ -202,7 +210,7 @@
       const entry = data.board.find((b) => b.rank === prize.rank);
       const li = el('li', 'leaderboard-row');
       li.append(el('strong', '', 'Place n°' + prize.rank),
-        el('span', '', entry ? (entry.code === data.code ? 'Vous' : 'Parrain qualifié') : 'Place à pourvoir'),
+        el('span', '', entry ? (entry.isMe ? 'Vous' : 'Parrain qualifié') : 'Place à pourvoir'),
         el('span', 'leaderboard-prize', prize.label));
       list.append(li);
     });
@@ -211,7 +219,7 @@
 
     const invitees = el('div', 'content-card');
     invitees.append(el('h3', '', 'Mes filleuls'),
-      el('p', '', data.invitees.length ? data.invitees.length + ' inscription(s) avec ton code.' : 'Aucun filleul inscrit pour le moment.'));
+      el('p', '', data.inviteeCount ? data.inviteeCount + ' inscription(s) avec ton code.' : 'Aucun filleul inscrit pour le moment.'));
     referralRoot.append(invitees);
   }
 
@@ -244,6 +252,7 @@
     finally { button.disabled = false; }
   });
   profileForm.elements.phone.addEventListener('input', phoneChanged);
+  profileForm.elements.email.addEventListener('input', phoneChanged);
   logoutBtn.addEventListener('click', async () => {
     logoutBtn.disabled = true;
     try {

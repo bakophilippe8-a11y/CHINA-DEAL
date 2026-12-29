@@ -4,7 +4,7 @@
   let storage = null;
   try { storage = window.localStorage; } catch { /* Storage may be blocked. */ }
   const cart = domain.createCartStore(storage);
-  const catalog = domain.createCatalogRepository();
+  const catalog = domain.createHttpCatalogRepository();
 
   function updateBadge() {
     const count = cart.read().reduce((sum, item) => sum + item.qty, 0);
@@ -63,10 +63,18 @@
   let accountName = '';
   try { accountName = sessionStorage.getItem(DISPLAY_KEY) || ''; } catch { /* Storage may be blocked. */ }
   syncAuthHeader(accountName || null);
+  if (accountName || new URLSearchParams(window.location.search).has('bienvenue')) {
+    fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : { profile: null })
+      .then((result) => syncAuthHeader(result.profile))
+      .catch(() => syncAuthHeader(null));
+  }
   document.getElementById('headerLogoutBtn')?.addEventListener('click', async () => {
     try {
-      await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
-    } catch { /* Still clear the local view. */ }
+      const response = await fetch('/api/logout', { method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (!response.ok) throw Error('logout');
+    } catch { notify('Déconnexion impossible. Réessaie.'); return; }
     syncAuthHeader(null);
     if (document.body.dataset.page === 'compte') window.location.href = 'index.html';
   });

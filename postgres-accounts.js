@@ -97,7 +97,8 @@ function createPostgresAccounts(pool = createPool(), options = {}) {
       const row = id.type === 'email'
         ? await one('SELECT * FROM ' + clients + ' WHERE lower(email)=$1', [id.value])
         : await one('SELECT * FROM ' + clients + ' WHERE phone=$1', [id.value]);
-      if (!row || !await verifyPassword(password, row.password_hash)) return null;
+      const valid = await verifyPassword(password, row?.password_hash);
+      if (!row || !valid) return null;
       return { token: await issue(row.id), profile: publicProfile(row) };
     },
     async update(token, input) {
@@ -105,7 +106,8 @@ function createPostgresAccounts(pool = createPool(), options = {}) {
       if (!row) return { error: 'auth' };
       const p = validateProfile(input);
       if (!p) return { error: 'invalid' };
-      if (p.phone !== row.phone && (typeof input.password !== 'string' || input.password.length > 128 ||
+      if (row.google_sub && p.email !== row.email) return { error: 'linked_email' };
+      if ((p.phone !== row.phone || p.email !== row.email) && (typeof input.password !== 'string' || input.password.length > 128 ||
           !await verifyPassword(input.password, row.password_hash))) return { error: 'password' };
       try {
         const updated = await one('UPDATE ' + clients +
@@ -123,7 +125,7 @@ function createPostgresAccounts(pool = createPool(), options = {}) {
         [hashToken(state), codeVerifier, sponsorId, Date.now() + 10 * 60 * 1000]);
     },
     async consumeOAuthState(state) {
-      if (typeof state !== 'string' || !/^[a-f0-9]{32,128}$/.test(state)) return null;
+      if (typeof state !== 'string' || !/^[A-Za-z0-9_-]{32}$/.test(state)) return null;
       const row = await one('DELETE FROM china_deal_private.oauth_states WHERE state_hash=$1 AND expires_at>$2 RETURNING code_verifier,referral_by',
         [hashToken(state), Date.now()]);
       return row || null;
@@ -132,14 +134,12 @@ function createPostgresAccounts(pool = createPool(), options = {}) {
       const sub = typeof google.sub === 'string' && /^[0-9A-Za-z_-]{6,128}$/.test(google.sub) ? google.sub : null;
       const email = normalizeEmail(google.email);
       if (!sub || !email || google.email_verified !== true) return { error: 'invalid' };
-      const existing = await one('SELECT * FROM ' + clients + ' WHERE google_sub=$1 OR lower(email)=$2', [sub, email]);
+      const existing = await one('SELECT * FROM ' + clients + ' WHERE google_sub=$1', [sub]);
       if (existing) {
-        if (!existing.google_sub) {
-          await pool.query('UPDATE ' + clients + ' SET google_sub=$1 WHERE id=$2', [sub, existing.id]);
-        }
-        const row = await one('SELECT * FROM ' + clients + ' WHERE id=$1', [existing.id]);
-        return { token: await issue(row.id), profile: publicProfile(row) };
+        return { token: await issue(existing.id), profile: publicProfile(existing) };
       }
+      // An email match alone cannot prove ownership of the existing password account.
+      if (await one('SELECT id FROM ' + clients + ' WHERE lower(email)=$1', [email])) return { error: 'link_required' };
       const code = commerce.normalizeCode(google.referralCode);
       let sponsor = null;
       if (code) sponsor = await one('SELECT id FROM ' + clients + ' WHERE referral_code=$1', [code]);

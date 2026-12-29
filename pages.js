@@ -39,10 +39,10 @@
   function card(product) {
     const cat = d.category(product.categorySlug);
     const article = el('article', 'product-card');
-    const href = 'produit.html?id=' + encodeURIComponent(product.id);
+    const href = './produit.html?id=' + encodeURIComponent(product.id);
     const visual = link('', href, 'product-thumb');
     visual.setAttribute('aria-label', 'Voir ' + product.name);
-    visual.append(icon(cat, 'product-thumb-icon'));
+    visual.append(productVisual(product, cat, 'product-thumb-icon'));
     const info = el('div', 'product-info');
     const title = el('h3', 'product-title');
     title.append(link(product.name, href, ''));
@@ -51,13 +51,42 @@
     add.type = 'button';
     add.addEventListener('click', () => addToCart(product));
     actions.append(add, link('Détails', href, 'btn-view-product'));
-    info.append(link(cat.name, 'categorie.html?cat=' + cat.slug, 'product-cat'),
-      title, el('p', 'product-price', d.price(product.price)), actions);
+    info.append(link(cat.name, 'categorie.html?cat=' + cat.slug, 'product-cat'), title);
+    if (cat.slug === 'chaussures') {
+      const labels = [d.shoeTypeLabel(product.shoeType), d.audienceLabel(product.audience)].filter(Boolean);
+      if (labels.length) info.append(el('p', 'product-meta-labels', labels.join(' · ')));
+    }
+    if (product.reference) info.append(el('p', 'service-note', 'Réf. ' + product.reference));
+    info.append(el('p', 'product-price', displayPrice(product)), actions);
     article.append(visual, info);
     return article;
   }
+  function displayPrice(product) {
+    return d.price(product.price);
+  }
+  function productVisual(product, cat, className) {
+    if (!product.imagePath) return icon(cat, className);
+    const img = el('img', 'catalogue-image');
+    img.src = product.imagePath;
+    img.alt = product.name;
+    img.loading = 'lazy';
+    img.addEventListener('error', () => img.replaceWith(icon(cat, className)), { once: true });
+    return img;
+  }
   function cards(root, products) {
-    root.replaceChildren(...products.map(card));
+    root.replaceChildren();
+    let index = 0;
+    const more = el('button', 'btn-view-product catalogue-more', 'Afficher davantage');
+    more.type = 'button';
+    function append() {
+      more.remove();
+      const end = Math.min(index + 48, products.length);
+      root.append(...products.slice(index,end).map(card));
+      index = end;
+      if (index < products.length) root.append(more);
+    }
+    more.addEventListener('click', append);
+    append();
   }
   function catalogEmpty(root, filtered = false) {
     state(root, filtered ? 'Aucune référence dans cette catégorie' : 'Catalogue en préparation',
@@ -79,12 +108,14 @@
   }
   async function categoryPage() {
     const root = byId('catGrid');
+    const shoeFilters = byId('shoeFilters');
     const slug = params.get('cat') || 'vetements-mode';
     const cat = d.category(slug);
     if (!cat) {
       byId('catTitle').textContent = 'Catégorie introuvable';
       byId('catDesc').textContent = 'Cette catégorie ne fait pas partie du catalogue.';
       byId('catCrumb').textContent = 'Catégorie introuvable';
+      if (shoeFilters) shoeFilters.hidden = true;
       state(root, 'Catégorie introuvable', 'Choisissez une catégorie dans le répertoire.', link('Voir les catégories', 'categories.html'));
       return;
     }
@@ -97,10 +128,83 @@
       if (c === cat) a.setAttribute('aria-current', 'page');
       return a;
     }));
+    if (shoeFilters) {
+      shoeFilters.hidden = slug !== 'chaussures';
+      shoeFilters.replaceChildren();
+    }
     try {
-      const items = (await catalog.list()).filter((p) => p.categorySlug === slug);
-      byId('catCountLabel').textContent = items.length + ' référence' + (items.length > 1 ? 's' : '') + ' publiée' + (items.length > 1 ? 's' : '');
-      if (items.length) cards(root, items); else catalogEmpty(root, true);
+      const allItems = (await catalog.list()).filter((p) => p.categorySlug === slug);
+      if (slug !== 'chaussures' || !shoeFilters) {
+        byId('catCountLabel').textContent = allItems.length + ' référence' + (allItems.length > 1 ? 's' : '') +
+          ' publiée' + (allItems.length > 1 ? 's' : '');
+        if (allItems.length) cards(root, allItems); else catalogEmpty(root, true);
+        return;
+      }
+
+      const audienceOptions = [
+        { value: 'all', label: 'Tous' },
+        { value: 'homme', label: 'Homme' },
+        { value: 'femme', label: 'Femme' },
+        { value: 'unisexe', label: 'Unisexe' }
+      ];
+      const typeOptions = [
+        { value: 'all', label: 'Tous les modèles' },
+        { value: 'sneakers', label: 'Sneakers' },
+        { value: 'sport', label: 'Chaussures de sport' },
+        { value: 'ballerines', label: 'Ballerines' },
+        { value: 'tissees', label: 'Chaussures tissées' },
+        { value: 'mocassins', label: 'Mocassins' },
+        { value: 'ville', label: 'Chaussures de ville' },
+        { value: 'sandales', label: 'Sandales et claquettes' },
+        { value: 'autres', label: 'Autres modèles' }
+      ];
+      let selectedAudience = audienceOptions.some((o) => o.value === params.get('audience'))
+        ? (params.get('audience') || 'all') : 'all';
+      let selectedType = typeOptions.some((o) => o.value === params.get('type'))
+        ? (params.get('type') || 'all') : 'all';
+
+      function updateAddress() {
+        const url = new URL(location.href);
+        if (selectedAudience === 'all') url.searchParams.delete('audience');
+        else url.searchParams.set('audience', selectedAudience);
+        if (selectedType === 'all') url.searchParams.delete('type');
+        else url.searchParams.set('type', selectedType);
+        history.replaceState(null, '', url);
+      }
+      function filterGroup(label, options, selected, onSelect) {
+        const group = el('div', 'shoe-filter-group');
+        group.append(el('span', 'shoe-filter-heading', label));
+        const choices = el('div', 'filter-pills');
+        options.forEach((option) => {
+          const button = el('button', 'filter-pill' + (selected === option.value ? ' active' : ''), option.label);
+          button.type = 'button';
+          button.setAttribute('aria-pressed', String(selected === option.value));
+          button.addEventListener('click', () => onSelect(option.value));
+          choices.append(button);
+        });
+        group.append(choices);
+        return group;
+      }
+      function renderShoes() {
+        shoeFilters.replaceChildren(
+          filterGroup('Pour qui ?', audienceOptions, selectedAudience, (value) => {
+            selectedAudience = value; updateAddress(); renderShoes();
+          }),
+          filterGroup('Type de chaussures', typeOptions, selectedType, (value) => {
+            selectedType = value; updateAddress(); renderShoes();
+          })
+        );
+        const filtered = allItems.filter((p) =>
+          (selectedAudience === 'all' || p.audience === selectedAudience) &&
+          (selectedType === 'all' || p.shoeType === selectedType));
+        byId('catCountLabel').textContent = filtered.length + ' référence' + (filtered.length > 1 ? 's' : '') +
+          ' affichée' + (filtered.length > 1 ? 's' : '');
+        if (filtered.length) cards(root, filtered);
+        else state(root, 'Aucune chaussure trouvée',
+          'Aucune référence ne correspond à ces filtres pour le moment. Les modèles sans classification confirmée restent visibles dans « Tous ». ',
+          link('Réinitialiser les filtres', 'categorie.html?cat=chaussures'));
+      }
+      renderShoes();
     } catch { failure(root, categoryPage); }
   }
   async function offers() {
@@ -179,11 +283,30 @@
       byId('prodCatCrumb').href = 'categorie.html?cat=' + cat.slug;
       byId('prodCrumb').textContent = product.name;
       const layout = el('div', 'product-detail-layout');
-      const visual = icon(cat, 'detail-visual');
+      const visual = el('div', 'detail-visual');
+      visual.append(productVisual(product, cat, 'detail-icon'));
       const info = el('div', 'detail-info');
       info.append(link(cat.name, 'categorie.html?cat=' + cat.slug, 'product-cat'),
-        el('h1', '', product.name), el('p', 'detail-price', d.price(product.price)),
+        el('h1', '', product.name), el('p', 'detail-price', displayPrice(product)),
         el('p', 'detail-desc', product.description));
+      if (cat.slug === 'chaussures') {
+        const labels = [d.shoeTypeLabel(product.shoeType), d.audienceLabel(product.audience)].filter(Boolean);
+        if (labels.length) info.append(el('p', 'product-meta-labels', labels.join(' · ')));
+      }
+      if (product.reference) info.append(el('p', 'service-note', 'Référence fournisseur : ' + product.reference));
+      if (product.imagePaths.length > 1) {
+        const gallery = el('div', 'catalogue-gallery');
+        product.imagePaths.forEach((src, i) => {
+          const btn = el('button', 'catalogue-preview');
+          btn.type = 'button';
+          const img = el('img', 'catalogue-image');
+          img.src = src; img.alt = 'Vue ' + (i+1);
+          btn.append(img);
+          btn.addEventListener('click', () => visual.replaceChildren(productVisual({ ...product, imagePath: src }, cat, 'detail-icon')));
+          gallery.append(btn);
+        });
+        info.append(gallery);
+      }
       const actions = el('div', 'detail-actions');
       const picker = el('div', 'qty-picker');
       const minus = el('button', '', '−');
@@ -207,7 +330,7 @@
       add.type = 'button';
       add.addEventListener('click', () => addToCart(product, qty));
       actions.append(picker, add, link('Voir le panier', 'panier.html', 'btn-view-product'));
-      info.append(actions, el('p', 'service-note', 'La commande et le paiement ne sont pas encore activés.'));
+      info.append(actions, el('p', 'service-note', 'Une demande peut être envoyée depuis le panier. Le paiement en ligne est indisponible.'));
       layout.append(visual, info);
       root.replaceChildren(layout);
       const related = (await catalog.list()).filter((p) => p.id !== product.id && p.categorySlug === cat.slug).slice(0, 4);
@@ -233,7 +356,7 @@
         const info = el('div', 'cart-item-info');
         info.append(product ? link(product.name, 'produit.html?id=' + encodeURIComponent(product.id), '') :
           el('strong', '', 'Référence indisponible'));
-        if (product) info.append(el('span', '', d.price(product.price)));
+        if (product) info.append(el('span', '', displayPrice(product)));
         const quantity = el('div', 'cart-qty');
         for (const delta of [-1, 1]) {
           const btn = el('button', 'qty-btn', delta < 0 ? '−' : '+');
@@ -258,7 +381,49 @@
         row.append(info, quantity, remove);
         list.append(row);
       });
-      root.replaceChildren(list, el('p', 'service-note', 'Le panier est une sélection locale. La commande et le paiement ne sont pas encore activés.'));
+      root.replaceChildren(list);
+      const selected = entries.map((entry) => ({ ...entry, product: products.find((p) => p.id === entry.id) }));
+      const ready = selected.every((entry) => entry.product && entry.product.price !== null);
+      if (ready && selected.length <= 50) {
+        const total = selected.reduce((sum, entry) => sum + entry.product.price * entry.qty, 0);
+        root.append(el('p', 'product-price', 'Sous-total des articles : ' + d.price(total)),
+          el('p', 'service-note', 'La disponibilité, les frais éventuels et le délai restent à confirmer par l’équipe. Aucun paiement en ligne. Aucune commande ferme à cette étape.'));
+        const send = el('button', 'btn-gold-pill', 'Envoyer une demande');
+        send.type = 'button';
+        const status = el('p', 'service-note');
+        status.setAttribute('role', 'status');
+        const fingerprint = JSON.stringify(selected.map((e) => [e.id, e.qty, e.product.price]));
+        let key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+        try {
+          const saved = JSON.parse(sessionStorage.getItem('china_deal_request') || 'null');
+          if (saved?.fingerprint === fingerprint && /^[a-f0-9]{32}$/.test(saved.key)) key = saved.key;
+          sessionStorage.setItem('china_deal_request', JSON.stringify({ fingerprint, key }));
+        } catch { /* A retry in this view still uses the same key. */ }
+        send.addEventListener('click', async () => {
+          send.disabled = true;
+          try {
+            const response = await fetch('/api/orders', { method: 'POST', credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ requestKey: key, items: selected.map((e) => ({ id: e.id, qty: e.qty, price: e.product.price })) }) });
+            const result = await response.json();
+            if (response.status === 401) {
+              status.replaceChildren(link('Se connecter ou s’inscrire', 'connexion.html', 'btn-view-product'));
+              return;
+            }
+            if (!response.ok) throw Error(result.error || 'Demande impossible.');
+            try { sessionStorage.removeItem('china_deal_request'); } catch { /* Storage may be blocked. */ }
+            for (const entry of selected) {
+              const current = cart.read().find((item) => item.id === entry.id);
+              if (current) cart.set(entry.id, current.qty - entry.qty);
+            }
+            updateBadge();
+            state(root, 'Demande reçue', 'Référence ' + result.ref + ' · En attente de confirmation.',
+              link('Voir mes commandes', 'compte.html', 'btn-view-product'));
+          } catch (error) { status.textContent = error.message || 'Envoi impossible. Réessaie.'; }
+          finally { send.disabled = false; }
+        });
+        root.append(send, status);
+      } else root.append(el('p', 'service-note', 'Retirez les références indisponibles ou dont le prix reste à confirmer avant d’envoyer une demande.'));
       if (!cart.persistent()) root.append(el('p', 'service-note', 'Le stockage local est indisponible. Cette sélection peut être perdue en quittant la page.'));
     } catch { failure(root, cartPage); }
   }

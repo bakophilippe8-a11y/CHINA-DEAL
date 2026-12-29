@@ -1,5 +1,22 @@
 # Audit technique
 
+## Revue complémentaire et corrections
+
+La PR n° 1 est déjà fusionnée dans GitHub. Cette revue complémentaire part de la version de `main` au commit `7f1d764` et se poursuit sur une branche dédiée.
+
+| Constat | Correction |
+| --- | --- |
+| État OAuth généré en base64url et validé comme hexadécimal | Validation du format réel, comparaison avec un cookie HttpOnly du navigateur et consommation unique |
+| Liaison automatique de comptes sur simple correspondance d’email | Connexion Google par identifiant Google uniquement, refus de liaison automatique |
+| Limitation contournable via le champ `identifier` | Limitation par identifiant normalisé et haché, téléphone ou email |
+| Changement d’adresse email sans mot de passe | Réauthentification exigée pour les coordonnées de connexion |
+| Déconnexion de l’en-tête sans corps JSON valide | Suppression de session côté serveur vérifiée avant mise à jour de l’interface |
+| Codes de parrainage d’autres clients transmis par l’API | Classement sans codes tiers et compteurs agrégés |
+| Catalogue statique et absence de demande depuis le panier | Catalogue PostgreSQL avec import privé, demandes en attente, prix contrôlés côté serveur et déduplication |
+| Étapes de commande modifiables dans un ordre arbitraire | Transitions contrôlées dans une transaction |
+
+Les migrations ajoutent les tables et champs nécessaires sans publier de produits. La vérification des coordonnées, la récupération de compte, la gestion des droits du personnel, la confirmation des conditions commerciales et les paiements restent à réaliser. L’HTTPS est différé à la demande du responsable.
+
 ## État initial
 
 La PR #1, au commit `4a060f1`, retirait les quinze produits de démonstration, la connexion locale simulée, les confirmations de commande et de contact, et plusieurs promesses commerciales non vérifiées. Elle corrigeait aussi l’injection du terme de recherche dans le titre. Ces changements ont été conservés dans leur intention.

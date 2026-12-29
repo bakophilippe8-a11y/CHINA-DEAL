@@ -18,6 +18,7 @@ async function createTestStore() {
     const accounts = createPostgresAccounts(pool, { onReferral: (id) => commerce.awardIfEligible(id) });
     commerce = createCommerceStore(pool);
     accounts.commerce = commerce;
+    accounts.catalog = require('../postgres-catalogue').createCatalogStore(pool);
     return accounts;
   } catch (error) { await db.close(); throw error; }
 }
