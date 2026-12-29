@@ -51,10 +51,11 @@ const server = http.createServer((req, res) => {
   try { name = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/^\//, '') || 'index.html'; }
   catch { res.writeHead(400); res.end(); return; }
   if (!allowed.has(name)) { res.writeHead(404); res.end('Not found'); return; }
+  const production = process.env.NODE_ENV === 'production';
   fs.readFile(path.join(root, name), (error, content) => {
     if (error) { res.writeHead(500); res.end('Erreur de lecture'); return; }
     res.writeHead(200, { 'Content-Type': types[path.extname(name)],
-      'Cache-Control': name.endsWith('.html') ? 'no-cache' : 'public, max-age=300' });
+      'Cache-Control': !production || name.endsWith('.html') ? 'no-cache' : 'public, max-age=300' });
     res.end(req.method === 'HEAD' ? undefined : content);
   });
 });

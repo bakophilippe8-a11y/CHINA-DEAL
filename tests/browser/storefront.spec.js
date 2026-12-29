@@ -178,14 +178,22 @@ test('compact auth layout: home button top-left and no desktop scroll at 1366x76
       const home = panel.querySelector('.auth-home-btn');
       const p = panel.getBoundingClientRect();
       const b = home.getBoundingClientRect();
+      const inner = panel.querySelector('.auth-white-inner');
       return {
         scroll: document.documentElement.scrollHeight - innerHeight,
         offsetLeft: Math.round(b.left - p.left),
         offsetTop: Math.round(b.top - p.top),
+        position: getComputedStyle(home).position,
+        insideFormBlock: inner.contains(home),
+        formCentered: Math.abs((inner.getBoundingClientRect().left - p.left) -
+          (p.right - inner.getBoundingClientRect().right)) <= 2,
         formTop: Math.round(document.querySelector('#loginForm').getBoundingClientRect().top - p.top)
       };
     });
     expect(info.scroll).toBeLessThanOrEqual(1);
+    expect(info.position).toBe('static');
+    expect(info.insideFormBlock).toBe(false);
+    expect(info.formCentered).toBe(true);
     expect(info.offsetLeft).toBeLessThanOrEqual(32);
     expect(info.offsetTop).toBeLessThanOrEqual(28);
     expect(info.formTop).toBeLessThan(300);

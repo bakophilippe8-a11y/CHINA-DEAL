@@ -107,5 +107,7 @@ Le bouton « Toutes les catégories » ouvre et ferme un menu accessible au clav
 | Formulaire | Espacements harmonisés (`gap: 9 px`, champs 40 px de hauteur minimale, marges réduites de façon mesurée) sans serrer l’interface |
 | Panneau sombre | Bloc de présentation remonté (`padding-top: 38 px` au lieu du centrage vertical), hiérarchie typographique conservée |
 | Desktop | Aucun défilement vertical à 1366×768 et 1920×1080 (`scroll = 0`), pied de page placé juste après le contenu |
+| Position du bouton Accueil | Sorti du bloc de formulaire dans une barre `.auth-panel-bar` dédiée (`position: static`), centrage du formulaire indépendant (`delta = 0`), aucune position absolue ni marge négative |
+| Cache CSS en développement | `Cache-Control: no-cache` hors production pour éviter qu'un ancien CSS décale le bouton après `git pull` ; `public, max-age=300` conservé en production |
 
 Vérifications : 26 tests Node réussis (`npm test`), 18 parcours Chromium réussis (`npm run test:browser`), 0 vulnérabilité (`npm audit`).

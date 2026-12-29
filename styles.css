@@ -4973,18 +4973,23 @@ body[data-page="inscription"] .inner-main {
 }
 
 .auth-white-panel {
-  position: relative;
   background: #ffffff;
   display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 46px 30px 16px;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 12px 28px 14px;
+}
+
+.auth-panel-bar {
+  display: flex;
+  justify-content: flex-start;
+  flex-shrink: 0;
 }
 
 .auth-white-inner {
   width: 100%;
   max-width: 390px;
-  margin: 0;
+  margin: auto;
 }
 
 .auth-home-btn {
@@ -4994,9 +4999,6 @@ body[data-page="inscription"] .inner-main {
   border: 1px solid #e2b45a;
   color: #9c6800;
   border-radius: 999px;
-  position: absolute;
-  top: 14px;
-  left: 18px;
   padding: 5px 13px;
   font-size: 12px;
   font-weight: 700;
@@ -5169,7 +5171,7 @@ body[data-page="inscription"] .inner-main {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: 38px 28px 18px;
+  padding: 34px 28px 16px;
 }
 
 .auth-dark-inner {
@@ -5270,11 +5272,7 @@ body[data-page="inscription"] .inner-main {
     order: 2;
   }
   .auth-white-panel {
-    padding: 50px 22px 20px;
-  }
-  .auth-home-btn {
-    top: 12px;
-    left: 14px;
+    padding: 14px 22px 20px;
   }
   .auth-dark-panel {
     min-height: 220px;
@@ -5303,7 +5301,7 @@ body[data-page="inscription"] .inner-main {
     grid-template-columns: 1fr;
   }
   .auth-white-panel {
-    padding: 46px 16px 18px;
+    padding: 12px 16px 18px;
   }
 }
 

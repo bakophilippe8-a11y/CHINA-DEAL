@@ -94,8 +94,13 @@ test('security headers, cache policy, robots.txt and sitemap.xml', async () => {
   assert.equal(home.headers.get('x-content-type-options'), 'nosniff');
   assert.match(home.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.equal(home.headers.get('cache-control'), 'no-cache');
-  const css = await fetch(origin + '/styles.css');
-  assert.equal(css.headers.get('cache-control'), 'public, max-age=300');
+  const cssDev = await fetch(origin + '/styles.css');
+  assert.equal(cssDev.headers.get('cache-control'), 'no-cache');
+  process.env.NODE_ENV = 'production';
+  try {
+    const cssProd = await fetch(origin + '/styles.css');
+    assert.equal(cssProd.headers.get('cache-control'), 'public, max-age=300');
+  } finally { delete process.env.NODE_ENV; }
   const robots = await fetch(origin + '/robots.txt');
   assert.equal(robots.status, 200);
   assert.match(await robots.text(), /Disallow: \/api\//);
