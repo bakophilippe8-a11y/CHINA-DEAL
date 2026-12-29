@@ -8,8 +8,24 @@
   const validId = (id) => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id);
   const category = (slug) => data.CATEGORIES.find((entry) => entry.slug === slug) || null;
   const normalize = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  const price = (value) => Number.isSafeInteger(value) && value >= 0
-    ? new Intl.NumberFormat('fr-FR').format(value) + ' FCFA' : 'Prix à confirmer';
+  const AUDIENCES = Object.freeze({ homme: 'Homme', femme: 'Femme', unisexe: 'Unisexe' });
+  const SHOE_TYPES = Object.freeze({
+    sneakers: 'Sneakers',
+    sport: 'Chaussures de sport',
+    ballerines: 'Ballerines',
+    tissees: 'Chaussures tissées',
+    mocassins: 'Mocassins',
+    ville: 'Chaussures de ville',
+    sandales: 'Sandales et claquettes',
+    autres: 'Autres modèles'
+  });
+  const roundPrice = (value) => Number.isSafeInteger(value) && value >= 0
+    ? Math.ceil(value / 10) * 10 : null;
+  const price = (value) => {
+    const rounded = roundPrice(value);
+    return rounded === null ? 'Prix à confirmer'
+      : new Intl.NumberFormat('fr-FR').format(rounded) + ' FCFA';
+  };
   const validImage = (path) => typeof path === 'string' &&
     (/^\/assets\/catalogue\/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp|avif)$/.test(path) ||
      /^\/api\/catalog\/images\/[A-Za-z0-9_-]{1,80}\/[0-3]$/.test(path));
@@ -25,7 +41,9 @@
       categorySlug: record.categorySlug,
       name: record.name.trim(),
       description: typeof record.description === 'string' ? record.description.slice(0, 5000) : '',
-      price: Number.isSafeInteger(record.price) && record.price >= 0 ? record.price : null,
+      price: roundPrice(record.price),
+      audience: record.categorySlug === 'chaussures' && Object.hasOwn(AUDIENCES, record.audience) ? record.audience : null,
+      shoeType: record.categorySlug === 'chaussures' && Object.hasOwn(SHOE_TYPES, record.shoeType) ? record.shoeType : null,
       imagePath: validImage(record.imagePath) ? record.imagePath : null,
       imagePaths: Array.isArray(record.imagePaths) ? record.imagePaths.filter(validImage).slice(0,4) : [],
       catalogPriceCurrencies: Array.isArray(record.catalogPriceCurrencies) ? record.catalogPriceCurrencies
@@ -92,7 +110,8 @@
     }
     const wanted = tokens(q).slice(0,12);
     return products.filter((p) => {
-      const words = tokens([p.name,p.reference,p.description,category(p.categorySlug)?.name].join(' '));
+      const words = tokens([p.name,p.reference,p.description,category(p.categorySlug)?.name,
+        AUDIENCES[p.audience] || '', SHOE_TYPES[p.shoeType] || ''].join(' '));
       return wanted.every((a) => words.some((b) => near(a,b)));
     });
   }
@@ -149,5 +168,7 @@
   }
 
   return { categories: data.CATEGORIES, category, validId, validateProduct, createCatalogRepository, createHttpCatalogRepository,
-    createCartStore, sanitizeCart, search, normalize, price, MAX_QUANTITY };
+    createCartStore, sanitizeCart, search, normalize, price, roundPrice, AUDIENCES, SHOE_TYPES,
+    audienceLabel: (value) => AUDIENCES[value] || '',
+    shoeTypeLabel: (value) => SHOE_TYPES[value] || '', MAX_QUANTITY };
 });
