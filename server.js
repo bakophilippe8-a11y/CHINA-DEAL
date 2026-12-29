@@ -10,7 +10,8 @@ const configuredOrigin = process.env.CHINA_DEAL_ORIGIN ? new URL(process.env.CHI
 const secureOrigin = Boolean(configuredOrigin?.startsWith('https://'));
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml',
-  '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
+  '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.avif': 'image/avif' };
 const allowed = new Set(['index.html', 'a-propos.html', 'categorie.html', 'categories.html',
   'compte.html', 'connexion.html', 'inscription.html', 'mot-de-passe-oublie.html',
   'contact.html', 'faq.html', 'offres.html', 'panier.html',
@@ -50,10 +51,12 @@ const server = http.createServer((req, res) => {
   let name;
   try { name = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/^\//, '') || 'index.html'; }
   catch { res.writeHead(400); res.end(); return; }
-  if (!allowed.has(name)) { res.writeHead(404); res.end('Not found'); return; }
+  if (!allowed.has(name) && !/^assets\/catalogue\/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp|avif)$/.test(name)) {
+    res.writeHead(404); res.end('Not found'); return;
+  }
   const production = process.env.NODE_ENV === 'production';
   fs.readFile(path.join(root, name), (error, content) => {
-    if (error) { res.writeHead(500); res.end('Erreur de lecture'); return; }
+    if (error) { res.writeHead(404); res.end('Not found'); return; }
     res.writeHead(200, { 'Content-Type': types[path.extname(name)],
       'Cache-Control': !production || name.endsWith('.html') ? 'no-cache' : 'public, max-age=300' });
     res.end(req.method === 'HEAD' ? undefined : content);

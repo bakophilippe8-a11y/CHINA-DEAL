@@ -4492,41 +4492,9 @@ html { scrollbar-gutter: stable; }
 
 .nav-link, .nav-link.active { font-weight: 600; }
 
-.top-bar { view-transition-name: utility-bar; }
+.main-nav { position: relative; z-index: 40; }
 
-.main-header { view-transition-name: site-header; }
-
-.main-nav { position: relative; z-index: 40; view-transition-name: site-nav; }
-
-
-
-@view-transition { navigation: auto; }
-
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: 140ms; }
-
-::view-transition-group(utility-bar), ::view-transition-group(site-header), ::view-transition-group(site-nav),
-
-::view-transition-old(utility-bar), ::view-transition-old(site-header), ::view-transition-old(site-nav),
-
-::view-transition-new(utility-bar), ::view-transition-new(site-header), ::view-transition-new(site-nav) {
-
-  animation: none;
-
-}
-
-::view-transition-old(utility-bar), ::view-transition-old(site-header), ::view-transition-old(site-nav) {
-
-  display: none;
-
-}
-
-
-
-@media (prefers-reduced-motion: reduce) {
-
-  @view-transition { navigation: none; }
-
-}
+@view-transition { navigation: none; }
 
 
 
@@ -5300,3 +5268,8 @@ body[data-page="inscription"] .inner-main {
     animation: none;
   }
 }
+.catalogue-image { display: block; width: 100%; height: 100%; object-fit: contain; }
+.detail-visual .catalogue-image { max-height: 420px; }
+.catalogue-more { grid-column: 1 / -1; justify-self: center; }
+.catalogue-gallery { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.catalogue-preview { width: 64px; height: 64px; border: 1px solid #ddd; background: #fff; cursor: pointer; }

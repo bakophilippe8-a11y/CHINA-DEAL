@@ -1,4 +1,4 @@
-const { randomBytes, createHash } = require('node:crypto');
+const { randomBytes, createHash, timingSafeEqual } = require('node:crypto');
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -46,4 +46,9 @@ async function exchange(code, verifier, cfg) {
   if (!info.ok) throw Error('Google userinfo failed');
   return info.json();
 }
-module.exports = { config, startUrl, exchange, challenge, base64url, randomState: () => base64url(randomBytes(24)) };
+function matchesState(state, cookie) {
+  if (typeof state !== 'string' || typeof cookie !== 'string' ||
+      !/^[A-Za-z0-9_-]{32}$/.test(state) || !/^[A-Za-z0-9_-]{32}$/.test(cookie)) return false;
+  return timingSafeEqual(Buffer.from(state), Buffer.from(cookie));
+}
+module.exports = { config, startUrl, exchange, challenge, base64url, matchesState, randomState: () => base64url(randomBytes(24)) };
