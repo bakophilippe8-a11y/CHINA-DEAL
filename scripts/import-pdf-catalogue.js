@@ -46,7 +46,7 @@ async function main() {
         // A single public price uses the highest listed supplier variant, rounded upward
         // to the next 10 FCFA so the displayed amount never undercuts the source range.
         const maxSalePrice = supplierPrices.length ? Math.max(...supplierPrices.map((p) => p.saleXof)) : null;
-        const price = maxSalePrice === null ? null : Math.ceil(maxSalePrice / 10) * 10;
+        const price = maxSalePrice === null ? null : Math.ceil(maxSalePrice / 50) * 50;
         return {id:r.id,category_slug:r.categorySlug,name:r.name,description:r.description,
           source_ref:r.sourceRef,price,supplier_prices:supplierPrices,
           source_details:{text:r.sourceText,code:r.code,
