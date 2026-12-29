@@ -46,7 +46,7 @@ L’outil `scripts/import-pdf-catalogue.js` importe un dossier contenant `produc
 node scripts/import-pdf-catalogue.js chemin/vers/dossier --publish --commission=500
 ```
 
-La commission est ajoutée à chaque tarif converti. Lorsqu'une source contient plusieurs variantes tarifaires, le site retient un seul prix public : le tarif fournisseur le plus élevé, commission incluse, arrondi au multiple de 10 FCFA supérieur. Le détail fournisseur reste privé côté serveur. La disponibilité reste à confirmer. Les miniatures sont accessibles uniquement pour les fiches publiées.
+La commission est ajoutée à chaque tarif converti. Lorsqu'une source contient plusieurs variantes tarifaires, le site retient un seul prix public : le tarif fournisseur le plus élevé, commission incluse, arrondi au multiple de 50 FCFA supérieur (les prix finissent donc par 00 ou 50). Le détail fournisseur reste privé côté serveur. La disponibilité reste à confirmer. Les miniatures sont accessibles uniquement pour les fiches publiées.
 
 Pour les chaussures, renseigner `audience` et `shoeType` uniquement lorsque le fournisseur confirme ces caractéristiques. Les filtres Homme, Femme, Unisexe et les modèles s'appuient sur ces champs ; une fiche non classifiée reste visible dans « Tous » et ne doit pas être attribuée automatiquement à un public. L’option `--limit=20` permet de vérifier un premier lot.
 
