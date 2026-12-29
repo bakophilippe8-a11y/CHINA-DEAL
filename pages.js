@@ -42,7 +42,7 @@
     const href = 'produit.html?id=' + encodeURIComponent(product.id);
     const visual = link('', href, 'product-thumb');
     visual.setAttribute('aria-label', 'Voir ' + product.name);
-    visual.append(icon(cat, 'product-thumb-icon'));
+    visual.append(productVisual(product, cat, 'product-thumb-icon'));
     const info = el('div', 'product-info');
     const title = el('h3', 'product-title');
     title.append(link(product.name, href, ''));
@@ -55,6 +55,15 @@
       title, el('p', 'product-price', d.price(product.price)), actions);
     article.append(visual, info);
     return article;
+  }
+  function productVisual(product, cat, className) {
+    if (!product.imagePath) return icon(cat, className);
+    const img = el('img', 'catalogue-image');
+    img.src = product.imagePath;
+    img.alt = product.name;
+    img.loading = 'lazy';
+    img.addEventListener('error', () => img.replaceWith(icon(cat, className)), { once: true });
+    return img;
   }
   function cards(root, products) {
     root.replaceChildren(...products.map(card));
@@ -179,7 +188,8 @@
       byId('prodCatCrumb').href = 'categorie.html?cat=' + cat.slug;
       byId('prodCrumb').textContent = product.name;
       const layout = el('div', 'product-detail-layout');
-      const visual = icon(cat, 'detail-visual');
+      const visual = el('div', 'detail-visual');
+      visual.append(productVisual(product, cat, 'detail-icon'));
       const info = el('div', 'detail-info');
       info.append(link(cat.name, 'categorie.html?cat=' + cat.slug, 'product-cat'),
         el('h1', '', product.name), el('p', 'detail-price', d.price(product.price)),
@@ -207,7 +217,7 @@
       add.type = 'button';
       add.addEventListener('click', () => addToCart(product, qty));
       actions.append(picker, add, link('Voir le panier', 'panier.html', 'btn-view-product'));
-      info.append(actions, el('p', 'service-note', 'La commande et le paiement ne sont pas encore activés.'));
+      info.append(actions, el('p', 'service-note', 'Une demande peut être envoyée depuis le panier. Le paiement en ligne est indisponible.'));
       layout.append(visual, info);
       root.replaceChildren(layout);
       const related = (await catalog.list()).filter((p) => p.id !== product.id && p.categorySlug === cat.slug).slice(0, 4);
@@ -258,7 +268,49 @@
         row.append(info, quantity, remove);
         list.append(row);
       });
-      root.replaceChildren(list, el('p', 'service-note', 'Le panier est une sélection locale. La commande et le paiement ne sont pas encore activés.'));
+      root.replaceChildren(list);
+      const selected = entries.map((entry) => ({ ...entry, product: products.find((p) => p.id === entry.id) }));
+      const ready = selected.every((entry) => entry.product && entry.product.price !== null);
+      if (ready && selected.length <= 50) {
+        const total = selected.reduce((sum, entry) => sum + entry.product.price * entry.qty, 0);
+        root.append(el('p', 'product-price', 'Sous-total des articles : ' + d.price(total)),
+          el('p', 'service-note', 'La disponibilité, les frais éventuels et le délai restent à confirmer par l’équipe. Aucun paiement en ligne. Aucune commande ferme à cette étape.'));
+        const send = el('button', 'btn-gold-pill', 'Envoyer une demande');
+        send.type = 'button';
+        const status = el('p', 'service-note');
+        status.setAttribute('role', 'status');
+        const fingerprint = JSON.stringify(selected.map((e) => [e.id, e.qty, e.product.price]));
+        let key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+        try {
+          const saved = JSON.parse(sessionStorage.getItem('china_deal_request') || 'null');
+          if (saved?.fingerprint === fingerprint && /^[a-f0-9]{32}$/.test(saved.key)) key = saved.key;
+          sessionStorage.setItem('china_deal_request', JSON.stringify({ fingerprint, key }));
+        } catch { /* A retry in this view still uses the same key. */ }
+        send.addEventListener('click', async () => {
+          send.disabled = true;
+          try {
+            const response = await fetch('/api/orders', { method: 'POST', credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ requestKey: key, items: selected.map((e) => ({ id: e.id, qty: e.qty, price: e.product.price })) }) });
+            const result = await response.json();
+            if (response.status === 401) {
+              status.replaceChildren(link('Se connecter ou s’inscrire', 'connexion.html', 'btn-view-product'));
+              return;
+            }
+            if (!response.ok) throw Error(result.error || 'Demande impossible.');
+            try { sessionStorage.removeItem('china_deal_request'); } catch { /* Storage may be blocked. */ }
+            for (const entry of selected) {
+              const current = cart.read().find((item) => item.id === entry.id);
+              if (current) cart.set(entry.id, current.qty - entry.qty);
+            }
+            updateBadge();
+            state(root, 'Demande reçue', 'Référence ' + result.ref + ' · En attente de confirmation.',
+              link('Voir mes commandes', 'compte.html', 'btn-view-product'));
+          } catch (error) { status.textContent = error.message || 'Envoi impossible. Réessaie.'; }
+          finally { send.disabled = false; }
+        });
+        root.append(send, status);
+      } else root.append(el('p', 'service-note', 'Retirez les références indisponibles ou dont le prix reste à confirmer avant d’envoyer une demande.'));
       if (!cart.persistent()) root.append(el('p', 'service-note', 'Le stockage local est indisponible. Cette sélection peut être perdue en quittant la page.'));
     } catch { failure(root, cartPage); }
   }

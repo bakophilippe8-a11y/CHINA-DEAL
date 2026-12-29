@@ -11,7 +11,8 @@
     "db:migrate": "node db/migrate.js",
     "connect:supabase": "node scripts/connect-supabase.js",
     "db:check": "node scripts/connect-supabase.js --check",
-    "order": "node scripts/manage-orders.js"
+    "order": "node scripts/manage-orders.js",
+    "catalogue:import": "node scripts/import-catalogue.js"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",

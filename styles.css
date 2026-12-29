@@ -5300,3 +5300,5 @@ body[data-page="inscription"] .inner-main {
     animation: none;
   }
 }
+.catalogue-image { display: block; width: 100%; height: 100%; object-fit: contain; }
+.detail-visual .catalogue-image { max-height: 420px; }

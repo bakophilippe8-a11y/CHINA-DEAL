@@ -26,3 +26,11 @@ test('Google OAuth stays disabled without HTTPS origin and credentials', () => {
   delete process.env.CHINA_DEAL_ORIGIN;
   assert.equal(g.config().enabled, false);
 });
+
+test('OAuth state must match the initiating browser', () => {
+  const state = g.randomState();
+  assert.equal(g.matchesState(state, state), true);
+  assert.equal(g.matchesState(state, g.randomState()), false);
+  assert.equal(g.matchesState(state, ''), false);
+  assert.equal(g.matchesState('a'.repeat(32), 'a'.repeat(31)), false);
+});

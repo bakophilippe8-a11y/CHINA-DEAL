@@ -21,7 +21,8 @@
       categorySlug: record.categorySlug,
       name: record.name.trim(),
       description: typeof record.description === 'string' ? record.description.slice(0, 5000) : '',
-      price: Number.isSafeInteger(record.price) && record.price >= 0 ? record.price : null
+      price: Number.isSafeInteger(record.price) && record.price >= 0 ? record.price : null,
+      imagePath: typeof record.imagePath === 'string' && /^\/assets\/catalogue\/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp|avif)$/.test(record.imagePath) ? record.imagePath : null
     };
   }
 
@@ -41,6 +42,22 @@
         return (await this.list()).find((entry) => entry.id === id) || null;
       }
     };
+  }
+  function createHttpCatalogRepository(fetcher = globalThis.fetch.bind(globalThis)) {
+    let pending;
+    const list = () => {
+      if (!pending) pending = fetcher('/api/catalog', { credentials: 'same-origin' })
+        .then(async (response) => {
+          if (!response.ok) throw Error('Catalogue indisponible');
+          const data = await response.json();
+          if (!Array.isArray(data.products)) throw Error('Catalogue invalide');
+          return createCatalogRepository(data.products).list();
+        }).catch((error) => { pending = null; throw error; });
+      return pending;
+    };
+    return { list, async get(id) {
+      return validId(id) ? (await list()).find((entry) => entry.id === id) || null : null;
+    } };
   }
 
   function search(products, query) {
@@ -101,6 +118,6 @@
     };
   }
 
-  return { categories: data.CATEGORIES, category, validId, validateProduct, createCatalogRepository,
+  return { categories: data.CATEGORIES, category, validId, validateProduct, createCatalogRepository, createHttpCatalogRepository,
     createCartStore, sanitizeCart, search, normalize, price, MAX_QUANTITY };
 });

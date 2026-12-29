@@ -38,5 +38,19 @@ test('PostgreSQL migration, private access and account lifecycle', async () => {
     assert.equal(await store.hitLimit('test:cle', 60000, 2), true);
     await store.logout(registered.token);
     assert.equal(await store.current(registered.token), null);
+    const state = require('../google-oauth').randomState();
+    await store.saveOAuthState(state, 'test-verifier');
+    assert.equal((await store.consumeOAuthState(state)).code_verifier, 'test-verifier');
+    assert.equal(await store.consumeOAuthState(state), null);
+    const emailProfile = { ...profile, phone: '', email: 'test@example.com' };
+    const emailAccount = await store.register(emailProfile, password);
+    assert.ok(emailAccount.token);
+    assert.equal((await store.googleLogin({ sub: 'test_google_123', email: 'test@example.com',
+      email_verified: true })).error, 'link_required');
+    assert.ok(await store.login('test@example.com', password));
+    const google = { sub: 'test_google_456', email: 'google@example.com', email_verified: true };
+    assert.ok((await store.googleLogin(google)).token);
+    assert.ok((await store.googleLogin({ ...google, email: 'changed@example.com' })).token);
+    assert.equal((await store.update(emailAccount.token, { ...emailProfile, email: 'other@example.com' })).error, 'password');
   } finally { await db.close(); }
 });
