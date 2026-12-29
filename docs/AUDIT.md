@@ -86,4 +86,16 @@ Le bouton « Toutes les catégories » ouvre et ferme un menu accessible au clav
 | Aucune connexion Google | Flux OAuth 2.1 + PKCE (`/api/google/start`, `/api/google/callback`), `state` et `code_verifier` à usage unique en base, session HttpOnly, rattachement au parrain ; activé uniquement avec `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` et `CHINA_DEAL_ORIGIN` HTTPS |
 | Attribution du code de parrainage | Code unique généré pour chaque nouveau compte et attribué aux comptes existants par la migration 003 |
 
-Vérifications : 26 tests Node réussis (`npm test`), 16 parcours Chromium réussis (`npm run test:browser`), 0 vulnérabilité (`npm audit`).
+## Correction professionnelle de la page de connexion
+
+| Point | Correction |
+| --- | --- |
+| Hauteur fixe et `overflow: hidden` coupaient le contenu et chevauchaient le pied de page | Suppression des hauteurs fixes et de `overflow: hidden` au profit de `height: auto` et `overflow: clip` horizontal ; défilement naturel du document ; pied de page toujours après le contenu |
+| En-tête complet encombrant | Sur `connexion.html` et `inscription.html`, seule la barre utilitaire reste visible (boutons séparés, « Paiements non activés », panier) ; barre de recherche et navigation masquées |
+| Panneau droit trop imposant et promesses non opérationnelles | Logo réduit, typographie et espacements adoucis ; retrait des allégations de suivi de commande et de récompenses ; textes sobres « espace client en cours de préparation » |
+| Validation et champs | `pattern` email ou téléphone + `title`, `minlength="10"` sur le mot de passe, champs et boutons recentrés avec espacements généreux, aucun champ prérempli |
+| Google et « Mot de passe oublié » | Bouton Google explicitement désactivé (`disabled`, `aria-disabled`, `title`) ; lien vers `mot-de-passe-oublie.html` qui explique honnêtement que la réinitialisation automatique n'est pas activée |
+| Responsive | Formulaire prioritaire sur téléphone (avant le panneau sombre), grille une colonne sous 420 px, « Paiements non activés » conservé sur mobile, aucun débordement horizontal |
+| Tests | `playwright.config.js` force `Cache-Control: no-cache` pour éviter les CSS périmés pendant les tests |
+
+Vérifications : 26 tests Node réussis (`npm test`), 17 parcours Chromium réussis (`npm run test:browser`), 0 vulnérabilité (`npm audit`).

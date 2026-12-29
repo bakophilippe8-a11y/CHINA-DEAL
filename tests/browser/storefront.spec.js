@@ -14,7 +14,11 @@ test('all pages load without browser errors or missing assets', async ({ page })
   for (const name of pages) {
     await page.goto('/' + name + '.html');
     await expect(page.locator('main')).toBeVisible();
-    await expect(page.locator('header')).toBeVisible();
+    if (['connexion', 'inscription'].includes(name)) {
+      await expect(page.locator('.top-bar')).toBeVisible();
+    } else {
+      await expect(page.locator('header')).toBeVisible();
+    }
   }
   expect(errors).toEqual([]);
 });
@@ -164,17 +168,43 @@ test('registration accepts a sponsor code from the link', async ({ page }) => {
   await page.goto('/inscription.html?parrain=AB12CD34');
   await expect(page.locator('#registerForm [name=referralCode]')).toHaveValue('AB12CD34');
 });
-test('auth pages fit one screen without scrolling at desktop sizes', async ({ browser }) => {
+test('auth layout never clips content or overlaps the footer at any resolution', async ({ browser }) => {
   const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4173';
-  for (const [width, height] of [[1440, 720], [1280, 720], [1440, 900]]) {
+  for (const [width, height] of [[1440, 720], [1280, 720], [768, 1024], [375, 667]]) {
     const page = await browser.newPage({ viewport: { width, height } });
-    for (const [name, form] of [['connexion', '#loginForm'], ['inscription', '#registerForm']]) {
+    for (const name of ['connexion', 'inscription']) {
       await page.goto(base + '/' + name + '.html');
-      const diff = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
-      expect(diff).toBeLessThanOrEqual(1);
-      await expect(page.locator(form)).toBeVisible();
-      await expect(page.locator('.auth-home-btn').first()).toBeVisible();
+      const layout = await page.evaluate(() => {
+        const stage = document.querySelector('.auth-stage');
+        const main = document.querySelector('main');
+        const footer = document.querySelector('footer');
+        return {
+          stageHeight: getComputedStyle(stage).height,
+          stageOverflow: getComputedStyle(stage).overflow,
+          mainBottom: main.getBoundingClientRect().bottom + scrollY,
+          footerTop: footer.getBoundingClientRect().top + scrollY
+        };
+      });
+      expect(layout.stageOverflow).not.toBe('hidden');
+      expect(layout.mainBottom).toBeLessThanOrEqual(layout.footerTop + 1);
+      await expect(page.locator('.search-form')).toBeHidden();
+      await expect(page.locator('.main-nav')).toBeHidden();
+      await expect(page.getByText('Paiements non activés')).toBeVisible();
+      await expect(page.locator('.google-btn').first()).toBeDisabled();
+      await expect(page.locator('#loginForm [name=identifier]')).toHaveValue('');
+      expect(await page.locator('.auth-dark-panel').first().textContent()).not.toMatch(/suivi|récompense/i);
     }
+    await page.goto(base + '/connexion.html');
+    const btn = page.locator('.auth-dark-btn[data-switch="register"]');
+    await expect(btn).toBeVisible();
+    await btn.scrollIntoViewIfNeeded();
+    const box = await btn.boundingBox();
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(height + 1);
+    await expect(page.getByRole('link', { name: 'Créer un compte' })).toBeVisible();
+    await page.getByRole('link', { name: 'Mot de passe oublié ?' }).click();
+    await expect(page).toHaveURL(/\/mot-de-passe-oublie\.html/);
+    await expect(page.getByText(/n’est pas encore activée/)).toBeVisible();
     await page.close();
   }
 });

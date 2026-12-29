@@ -4922,26 +4922,35 @@ html { scrollbar-gutter: stable; }
 
 
 
-/* ================= AUTH V2: VENDAM-STYLE LAYOUT, CHINA DEAL IDENTITY, SLIDE TRANSITION ================= */
+/* ================= AUTH: CHINA DEAL CLIENT SPACE, NO CLIPPING ================= */
+/* Simplified header on auth pages: keep the utility bar (auth buttons, "Paiements non activés", cart),
+   hide the full search bar and navigation so the form has the whole screen. */
+body[data-page="connexion"] .main-header,
+body[data-page="inscription"] .main-header,
+body[data-page="connexion"] .main-nav,
+body[data-page="inscription"] .main-nav {
+  display: none;
+}
+
 body[data-page="connexion"] .inner-main,
 body[data-page="inscription"] .inner-main {
-  padding-block: 4px;
+  padding-block: 24px;
 }
 
 .auth-stage {
   width: 100%;
-  height: 500px;
-  max-height: calc(100dvh - 233px);
-  overflow: hidden;
+  height: auto;
+  min-height: 0;
+  overflow: clip;
   border-radius: 18px;
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.10);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.08);
   animation: authEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .auth-track {
   display: flex;
   width: 200%;
-  height: 100%;
+  height: auto;
   transform: translateX(0);
   transition: transform 0.68s cubic-bezier(0.65, 0, 0.35, 1);
   will-change: transform;
@@ -4957,10 +4966,10 @@ body[data-page="inscription"] .inner-main {
 
 .auth-slide {
   width: 50%;
-  height: 100%;
   flex-shrink: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
+  align-items: stretch;
 }
 
 .auth-white-panel {
@@ -4968,13 +4977,13 @@ body[data-page="inscription"] .inner-main {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 24px;
-  overflow: hidden;
+  padding: 32px 36px;
 }
 
 .auth-white-inner {
   width: 100%;
-  max-width: 420px;
+  max-width: 400px;
+  margin: auto;
 }
 
 .auth-home-btn {
@@ -4984,10 +4993,10 @@ body[data-page="inscription"] .inner-main {
   border: 1px solid #e2b45a;
   color: #9c6800;
   border-radius: 999px;
-  padding: 3px 12px;
-  font-size: 12px;
+  padding: 6px 14px;
+  font-size: 12.5px;
   font-weight: 700;
-  margin-bottom: 4px;
+  margin-bottom: 18px;
   transition: background 0.18s ease, transform 0.18s ease;
 }
 
@@ -4997,9 +5006,9 @@ body[data-page="inscription"] .inner-main {
 }
 
 .auth-logo {
-  width: 28px;
-  height: 28px;
-  margin: 0 auto 2px;
+  width: 38px;
+  height: 38px;
+  margin: 0 auto 8px;
 }
 
 .auth-logo svg {
@@ -5010,11 +5019,11 @@ body[data-page="inscription"] .inner-main {
 .auth-brand-name {
   text-align: center;
   font-family: 'Montserrat', sans-serif;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 800;
   letter-spacing: 0.5px;
   color: #101010;
-  margin: 0 0 4px;
+  margin: 0 0 12px;
 }
 
 .auth-brand-name strong {
@@ -5023,45 +5032,46 @@ body[data-page="inscription"] .inner-main {
 
 .auth-white-inner h1 {
   font-family: 'Montserrat', sans-serif;
-  font-size: clamp(20px, 2vw, 26px);
+  font-size: clamp(22px, 2vw, 28px);
   font-weight: 800;
   text-align: center;
-  margin: 0 0 2px;
+  margin: 0 0 6px;
 }
 
 .auth-subtitle {
   text-align: center;
   color: var(--text-muted);
-  font-size: 12px;
-  margin: 0 0 4px;
+  font-size: 13px;
+  margin: 0 0 20px;
 }
 
 .auth-form {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 12px;
 }
 
 .auth-form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 3px 8px;
-}
-
-.auth-form .btn-gold-pill {
-  padding: 8px 18px;
+  gap: 10px 12px;
 }
 
 .field-full {
   grid-column: 1 / -1;
 }
 
+.auth-form .btn-gold-pill {
+  padding: 12px 20px;
+  margin-top: 4px;
+}
+
 .auth-form .field,
 .field-label-row {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  font-size: 11.5px;
+  gap: 5px;
+  font-size: 12.5px;
   font-weight: 600;
 }
 
@@ -5069,16 +5079,17 @@ body[data-page="inscription"] .inner-main {
   flex-direction: row;
   justify-content: space-between;
   align-items: baseline;
-  margin-bottom: -2px;
+  margin-top: -2px;
 }
 
 .auth-form input,
 .auth-password-input {
   border: 1px solid #d7d7d7;
   border-radius: 9px;
-  padding: 5px 10px;
-  font-size: 12.5px;
+  padding: 10px 12px;
+  font-size: 13.5px;
   width: 100%;
+  min-height: 42px;
   background: #f5f7fb;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
@@ -5101,11 +5112,11 @@ body[data-page="inscription"] .inner-main {
 .auth-divider {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   color: #888888;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
-  margin: 4px 0 4px;
+  margin: 18px 0 12px;
 }
 
 .auth-divider::before,
@@ -5121,70 +5132,67 @@ body[data-page="inscription"] .inner-main {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 9px;
   background: #ffffff;
   border: 1px solid #d7d7d7;
   border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 12.5px;
+  padding: 10px 16px;
+  min-height: 44px;
+  font-size: 13.5px;
   font-weight: 700;
   color: #1f1f1f;
-  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
-}
-
-.google-btn:hover:not(:disabled) {
-  border-color: #9c6800;
-  background: #fffaf0;
-  transform: translateY(-1px);
+  opacity: 0.65;
+  cursor: not-allowed;
+  transition: border-color 0.18s ease, background 0.18s ease;
 }
 
 .google-btn svg {
-  width: 17px;
-  height: 17px;
+  width: 18px;
+  height: 18px;
 }
 
 .auth-switch {
   text-align: center;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-muted);
-  margin: 3px 0 0;
+  margin: 18px 0 0;
 }
 
 .auth-dark-panel {
-  background: radial-gradient(circle at 50% 35%, rgba(230, 168, 37, 0.22), transparent 58%),
-    linear-gradient(145deg, #0c0c0c 0%, #241705 100%);
+  background: radial-gradient(circle at 50% 35%, rgba(230, 168, 37, 0.16), transparent 60%),
+    linear-gradient(145deg, #0c0c0c 0%, #1c1408 100%);
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  overflow: hidden;
+  padding: 32px 28px;
 }
 
 .auth-dark-inner {
-  max-width: 360px;
+  max-width: 330px;
   text-align: center;
+  margin: auto;
 }
 
 .auth-dark-panel .auth-logo {
-  width: 58px;
-  height: 58px;
-  margin: 0 auto 14px;
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 12px;
 }
 
 .auth-dark-inner h2 {
   font-family: 'Montserrat', sans-serif;
-  font-size: clamp(22px, 2.4vw, 30px);
+  font-size: clamp(20px, 2vw, 26px);
   font-weight: 800;
-  line-height: 1.2;
-  margin: 0 0 10px;
+  line-height: 1.25;
+  margin: 0 0 12px;
 }
 
 .auth-dark-inner p:not(.auth-brand-name) {
   color: #d8d2c7;
   font-size: 13.5px;
-  line-height: 1.55;
-  margin: 0 0 18px;
+  line-height: 1.6;
+  margin: 0 0 20px;
 }
 
 .auth-tags {
@@ -5192,40 +5200,41 @@ body[data-page="inscription"] .inner-main {
   gap: 7px;
   justify-content: center;
   flex-wrap: wrap;
-  margin-bottom: 20px;
+  margin-bottom: 24px;
 }
 
 .auth-tags span {
-  border: 1px solid rgba(230, 168, 37, 0.45);
+  border: 1px solid rgba(230, 168, 37, 0.35);
   border-radius: 999px;
   padding: 5px 11px;
   font-size: 11.5px;
-  color: #f1d799;
+  color: #e9d2a0;
 }
 
 .auth-dark-btn {
   background: transparent;
-  border: 1.5px solid var(--gold-bright);
+  border: 1.5px solid var(--gold);
   border-radius: 999px;
-  padding: 9px 24px;
+  padding: 10px 26px;
   color: #ffffff;
   font-size: 13px;
   font-weight: 700;
+  min-height: 42px;
   transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
 }
 
 .auth-dark-btn:hover {
-  background: var(--gold-bright);
+  background: var(--gold);
   color: #0e0e0e;
   transform: translateY(-2px);
 }
 
 .account-feedback {
-  font-size: 12px;
-  padding: 4px 9px;
+  font-size: 12.5px;
+  padding: 8px 10px;
   border-radius: 7px;
   background: #fff7e4;
-  margin: 0 0 6px;
+  margin: 0 0 12px;
 }
 
 .account-feedback.account-error {
@@ -5234,10 +5243,10 @@ body[data-page="inscription"] .inner-main {
 }
 
 .google-note {
-  font-size: 11px;
-  line-height: 1.3;
+  font-size: 11.5px;
+  line-height: 1.4;
   text-align: center;
-  margin: 0;
+  margin: 8px 0 0;
 }
 
 @keyframes authEnter {
@@ -5246,22 +5255,47 @@ body[data-page="inscription"] .inner-main {
 }
 
 @media (max-width: 860px) {
-  .auth-stage {
-    height: auto;
-    max-height: none;
-  }
   .auth-slide {
     grid-template-columns: 1fr;
-    min-height: 620px;
+  }
+  /* On the sign-up slide, put the form first on narrow screens. */
+  .auth-slide:nth-child(2) .auth-white-panel {
+    order: 1;
+  }
+  .auth-slide:nth-child(2) .auth-dark-panel {
+    order: 2;
+  }
+  .auth-white-panel,
+  .auth-dark-panel {
+    padding: 28px 22px;
+  }
+  .auth-dark-panel {
+    min-height: 240px;
+  }
+}
+
+/* Keep the honest "Paiements non activés" notice visible on small auth screens. */
+@media (max-width: 680px) {
+  body[data-page="connexion"] .top-bar-left,
+  body[data-page="inscription"] .top-bar-left {
+    display: flex;
+  }
+  body[data-page="connexion"] .top-bar-left .top-item:not(:nth-child(2)),
+  body[data-page="inscription"] .top-bar-left .top-item:not(:nth-child(2)) {
+    display: none;
   }
 }
 
 @media (max-width: 420px) {
+  body[data-page="connexion"] .inner-main,
+  body[data-page="inscription"] .inner-main {
+    padding-block: 12px;
+  }
   .auth-form-grid {
     grid-template-columns: 1fr;
   }
-  .auth-slide {
-    min-height: 820px;
+  .auth-white-panel {
+    padding: 22px 16px;
   }
 }
 
