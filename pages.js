@@ -39,7 +39,7 @@
   function card(product) {
     const cat = d.category(product.categorySlug);
     const article = el('article', 'product-card');
-    const href = 'produit.html?id=' + encodeURIComponent(product.id);
+    const href = './produit.html?id=' + encodeURIComponent(product.id);
     const visual = link('', href, 'product-thumb');
     visual.setAttribute('aria-label', 'Voir ' + product.name);
     visual.append(productVisual(product, cat, 'product-thumb-icon'));
@@ -51,19 +51,18 @@
     add.type = 'button';
     add.addEventListener('click', () => addToCart(product));
     actions.append(add, link('Détails', href, 'btn-view-product'));
-    info.append(link(cat.name, 'categorie.html?cat=' + cat.slug, 'product-cat'),
-      title);
+    info.append(link(cat.name, 'categorie.html?cat=' + cat.slug, 'product-cat'), title);
+    if (cat.slug === 'chaussures') {
+      const labels = [d.shoeTypeLabel(product.shoeType), d.audienceLabel(product.audience)].filter(Boolean);
+      if (labels.length) info.append(el('p', 'product-meta-labels', labels.join(' · ')));
+    }
     if (product.reference) info.append(el('p', 'service-note', 'Réf. ' + product.reference));
     info.append(el('p', 'product-price', displayPrice(product)), actions);
     article.append(visual, info);
     return article;
   }
   function displayPrice(product) {
-    if (product.price !== null) return d.price(product.price);
-    const prices = [...new Set(product.catalogPrices || [])].sort((a,b) => a-b);
-    if (!prices.length) return d.price(null);
-    return prices.length === 1 ? d.price(prices[0])
-      : 'De ' + d.price(prices[0]) + ' à ' + d.price(prices[prices.length-1]);
+    return d.price(product.price);
   }
   function productVisual(product, cat, className) {
     if (!product.imagePath) return icon(cat, className);
@@ -109,12 +108,14 @@
   }
   async function categoryPage() {
     const root = byId('catGrid');
+    const shoeFilters = byId('shoeFilters');
     const slug = params.get('cat') || 'vetements-mode';
     const cat = d.category(slug);
     if (!cat) {
       byId('catTitle').textContent = 'Catégorie introuvable';
       byId('catDesc').textContent = 'Cette catégorie ne fait pas partie du catalogue.';
       byId('catCrumb').textContent = 'Catégorie introuvable';
+      if (shoeFilters) shoeFilters.hidden = true;
       state(root, 'Catégorie introuvable', 'Choisissez une catégorie dans le répertoire.', link('Voir les catégories', 'categories.html'));
       return;
     }
@@ -127,10 +128,83 @@
       if (c === cat) a.setAttribute('aria-current', 'page');
       return a;
     }));
+    if (shoeFilters) {
+      shoeFilters.hidden = slug !== 'chaussures';
+      shoeFilters.replaceChildren();
+    }
     try {
-      const items = (await catalog.list()).filter((p) => p.categorySlug === slug);
-      byId('catCountLabel').textContent = items.length + ' référence' + (items.length > 1 ? 's' : '') + ' publiée' + (items.length > 1 ? 's' : '');
-      if (items.length) cards(root, items); else catalogEmpty(root, true);
+      const allItems = (await catalog.list()).filter((p) => p.categorySlug === slug);
+      if (slug !== 'chaussures' || !shoeFilters) {
+        byId('catCountLabel').textContent = allItems.length + ' référence' + (allItems.length > 1 ? 's' : '') +
+          ' publiée' + (allItems.length > 1 ? 's' : '');
+        if (allItems.length) cards(root, allItems); else catalogEmpty(root, true);
+        return;
+      }
+
+      const audienceOptions = [
+        { value: 'all', label: 'Tous' },
+        { value: 'homme', label: 'Homme' },
+        { value: 'femme', label: 'Femme' },
+        { value: 'unisexe', label: 'Unisexe' }
+      ];
+      const typeOptions = [
+        { value: 'all', label: 'Tous les modèles' },
+        { value: 'sneakers', label: 'Sneakers' },
+        { value: 'sport', label: 'Chaussures de sport' },
+        { value: 'ballerines', label: 'Ballerines' },
+        { value: 'tissees', label: 'Chaussures tissées' },
+        { value: 'mocassins', label: 'Mocassins' },
+        { value: 'ville', label: 'Chaussures de ville' },
+        { value: 'sandales', label: 'Sandales et claquettes' },
+        { value: 'autres', label: 'Autres modèles' }
+      ];
+      let selectedAudience = audienceOptions.some((o) => o.value === params.get('audience'))
+        ? (params.get('audience') || 'all') : 'all';
+      let selectedType = typeOptions.some((o) => o.value === params.get('type'))
+        ? (params.get('type') || 'all') : 'all';
+
+      function updateAddress() {
+        const url = new URL(location.href);
+        if (selectedAudience === 'all') url.searchParams.delete('audience');
+        else url.searchParams.set('audience', selectedAudience);
+        if (selectedType === 'all') url.searchParams.delete('type');
+        else url.searchParams.set('type', selectedType);
+        history.replaceState(null, '', url);
+      }
+      function filterGroup(label, options, selected, onSelect) {
+        const group = el('div', 'shoe-filter-group');
+        group.append(el('span', 'shoe-filter-heading', label));
+        const choices = el('div', 'filter-pills');
+        options.forEach((option) => {
+          const button = el('button', 'filter-pill' + (selected === option.value ? ' active' : ''), option.label);
+          button.type = 'button';
+          button.setAttribute('aria-pressed', String(selected === option.value));
+          button.addEventListener('click', () => onSelect(option.value));
+          choices.append(button);
+        });
+        group.append(choices);
+        return group;
+      }
+      function renderShoes() {
+        shoeFilters.replaceChildren(
+          filterGroup('Pour qui ?', audienceOptions, selectedAudience, (value) => {
+            selectedAudience = value; updateAddress(); renderShoes();
+          }),
+          filterGroup('Type de chaussures', typeOptions, selectedType, (value) => {
+            selectedType = value; updateAddress(); renderShoes();
+          })
+        );
+        const filtered = allItems.filter((p) =>
+          (selectedAudience === 'all' || p.audience === selectedAudience) &&
+          (selectedType === 'all' || p.shoeType === selectedType));
+        byId('catCountLabel').textContent = filtered.length + ' référence' + (filtered.length > 1 ? 's' : '') +
+          ' affichée' + (filtered.length > 1 ? 's' : '');
+        if (filtered.length) cards(root, filtered);
+        else state(root, 'Aucune chaussure trouvée',
+          'Aucune référence ne correspond à ces filtres pour le moment. Les modèles sans classification confirmée restent visibles dans « Tous ». ',
+          link('Réinitialiser les filtres', 'categorie.html?cat=chaussures'));
+      }
+      renderShoes();
     } catch { failure(root, categoryPage); }
   }
   async function offers() {
@@ -215,15 +289,11 @@
       info.append(link(cat.name, 'categorie.html?cat=' + cat.slug, 'product-cat'),
         el('h1', '', product.name), el('p', 'detail-price', displayPrice(product)),
         el('p', 'detail-desc', product.description));
-      if (product.reference) info.append(el('p', 'service-note', 'Référence fournisseur : ' + product.reference));
-      if (product.catalogPrices.length) {
-        info.append(el('p', 'service-note', 'Tarifs du catalogue fournisseur, commission incluse. Tarif applicable et disponibilité à confirmer.'));
-        const prices = el('ul', 'order-events');
-        const mixed = new Set(product.catalogPriceCurrencies).size > 1;
-        product.catalogPrices.forEach((p,i) => prices.append(el('li', '', d.price(p) +
-          (mixed && product.catalogPriceCurrencies[i] ? ' · conversion ' + product.catalogPriceCurrencies[i] : ''))));
-        info.append(prices);
+      if (cat.slug === 'chaussures') {
+        const labels = [d.shoeTypeLabel(product.shoeType), d.audienceLabel(product.audience)].filter(Boolean);
+        if (labels.length) info.append(el('p', 'product-meta-labels', labels.join(' · ')));
       }
+      if (product.reference) info.append(el('p', 'service-note', 'Référence fournisseur : ' + product.reference));
       if (product.imagePaths.length > 1) {
         const gallery = el('div', 'catalogue-gallery');
         product.imagePaths.forEach((src, i) => {
