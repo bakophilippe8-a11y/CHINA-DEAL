@@ -46,7 +46,7 @@ test('empty catalogue filters and unavailable services remain honest', async ({ 
   await page.locator('#offerSort').selectOption('desc');
   await expect(page.locator('#offersGrid')).toContainText('Aucune référence');
   await page.goto('/connexion.html');
-  await expect(page.locator('.auth-col[data-side="login"] h1')).toHaveText('Connexion');
+  await expect(page.getByRole('heading', { name: 'Connexion', level: 1 })).toBeVisible();
   await page.goto('/contact.html');
   await expect(page.locator('form textarea')).toHaveCount(0);
   await page.goto('/faq.html');
@@ -96,24 +96,30 @@ test('shared navigation stays aligned between home and catalogue', async ({ page
   await page.locator('#categoryMenu').getByRole('link', { name: 'Chaussures' }).click();
   await expect(page.locator('#catTitle')).toHaveText('Chaussures');
 });
-test('both login and signup are visible at once with an animated highlight', async ({ page }) => {
+test('client-only auth: header buttons and bottom links slide between login and signup', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.auth-signup-link')).toHaveText('S’inscrire');
   await expect(page.locator('.auth-login-link')).toHaveText('Se connecter');
   await page.locator('.auth-login-link').click();
   await expect(page).toHaveURL(/\/connexion\.html/);
+  await expect(page.locator('#authStage')).toHaveAttribute('data-view', 'login');
   await expect(page.locator('#loginForm')).toBeVisible();
+  await expect(page.getByText('Bon retour sur CHINA DEAL !')).toBeVisible();
+  await expect(page.getByText('Pas encore de compte ?')).toBeVisible();
+  await expect(page.locator('.auth-home-btn').first()).toBeVisible();
+  await expect(page.getByText(/Commerçant|Acheteur/)).toHaveCount(0);
+  const before = await page.locator('#authTrack').evaluate((n) => getComputedStyle(n).transform);
+  await page.getByRole('link', { name: 'Créer un compte' }).click();
+  await expect(page.locator('#authStage')).toHaveAttribute('data-view', 'register');
+  await expect(page).toHaveURL(/\/inscription\.html/);
   await expect(page.locator('#registerForm')).toBeVisible();
-  await expect(page.locator('#authDuo')).toHaveAttribute('data-focus', 'login');
-  await page.locator('.auth-signup-link').click();
-  await expect(page.locator('#authDuo')).toHaveAttribute('data-focus', 'register');
-  await expect(page.locator('#loginForm')).toBeVisible();
-  await expect(page.locator('#registerForm')).toBeVisible();
-  await expect(page.getByRole('button', { name: /Acheteur/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Commerçant/ })).toBeVisible();
-  await expect(page.locator('.google-btn').first()).toContainText('Google');
+  await expect(page.getByText('Rejoignez CHINA DEAL !')).toBeVisible();
+  await expect(page.getByText('Déjà un compte ?')).toBeVisible();
+  await expect(page.getByText(/Commerçant|Acheteur/)).toHaveCount(0);
+  await expect.poll(() => page.locator('#authTrack').evaluate((n) => getComputedStyle(n).transform)).not.toBe(before);
   await page.getByRole('link', { name: 'Se connecter' }).last().click();
-  await expect(page.locator('#authDuo')).toHaveAttribute('data-focus', 'login');
+  await expect(page.locator('#authStage')).toHaveAttribute('data-view', 'login');
+  await expect(page).toHaveURL(/\/connexion\.html/);
 });
 test('email registration, automatic referral code, logout and email login', async ({ page }) => {
   const email = 'test.' + Date.now() + '@exemple.com';
@@ -158,23 +164,17 @@ test('registration accepts a sponsor code from the link', async ({ page }) => {
   await page.goto('/inscription.html?parrain=AB12CD34');
   await expect(page.locator('#registerForm [name=referralCode]')).toHaveValue('AB12CD34');
 });
-test('auth pages show both blocks without scrolling and animate the indicator', async ({ browser }) => {
+test('auth pages fit one screen without scrolling at desktop sizes', async ({ browser }) => {
   const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4173';
   for (const [width, height] of [[1440, 720], [1280, 720], [1440, 900]]) {
     const page = await browser.newPage({ viewport: { width, height } });
-    for (const name of ['connexion', 'inscription']) {
+    for (const [name, form] of [['connexion', '#loginForm'], ['inscription', '#registerForm']]) {
       await page.goto(base + '/' + name + '.html');
       const diff = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
       expect(diff).toBeLessThanOrEqual(1);
-      await expect(page.locator('#loginForm')).toBeVisible();
-      await expect(page.locator('#registerForm')).toBeVisible();
+      await expect(page.locator(form)).toBeVisible();
+      await expect(page.locator('.auth-home-btn').first()).toBeVisible();
     }
-    await page.goto(base + '/connexion.html');
-    const before = await page.locator('.auth-indicator').evaluate((n) => getComputedStyle(n).transform);
-    await page.locator('.auth-signup-link').click();
-    await expect(page.locator('#authDuo')).toHaveAttribute('data-focus', 'register');
-    await expect.poll(() => page.locator('.auth-indicator').evaluate((n) => getComputedStyle(n).transform))
-      .not.toBe(before);
     await page.close();
   }
 });

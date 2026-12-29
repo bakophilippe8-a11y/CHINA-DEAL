@@ -17,6 +17,8 @@ Ouvrir http://127.0.0.1:4173. La variable `PORT` permet de changer le port. Gard
 
 Deux boutons distincts figurent en haut de chaque page : **S’inscrire** (`inscription.html`) et **Se connecter** (`connexion.html`). Une fois connecté, ils laissent place à **Mon compte · Prénom** (`compte.html`) et **Se déconnecter**.
 
+**CHINA DEAL n’a que des comptes clients** : aucun compte commerçant ni vendeur. La connexion et l’inscription sont deux vues d’un même bloc animé : le panneau sombre glisse de droite à gauche par-dessus le formulaire au clic sur « Créer un compte », « Se connecter », « Pas encore de compte ? » ou « Déjà un compte ? », et l’URL bascule entre `connexion.html` et `inscription.html` sans rechargement. Le bouton « ← Accueil » permet de revenir à la vitrine.
+
 L’inscription et la connexion acceptent une **adresse email ou un numéro de téléphone** (un numéro local de huit chiffres est normalisé avec l’indicatif +226), avec un mot de passe de 10 à 128 caractères. Renseigner nom, prénom, ville, quartier et adresse facultative ; la ville et le quartier sont libres. Chaque compte reçoit **automatiquement un code de parrainage unique** dès sa création.
 
 La connexion **« Continuer avec Google »** est prête (OAuth 2.1 avec PKCE, `state` et `code_verifier` en base, session HttpOnly) et s’active dès que `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` et `CHINA_DEAL_ORIGIN` (HTTPS) sont définis ; sans ces secrets, le bouton est désactivé et une note l’explique clairement. Pour l’activer : créer un client OAuth « Application Web » dans Google Cloud Console, ajouter `https://votre-domaine/api/google/callback` comme URI de redirection autorisée, puis renseigner les variables sur le serveur.

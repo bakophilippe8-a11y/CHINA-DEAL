@@ -81,7 +81,7 @@ Le bouton « Toutes les catégories » ouvre et ferme un menu accessible au clav
 
 | Constat | Correction |
 | --- | --- |
-| Un seul lien « Connexion ou inscription » et des onglets sur une même page | Deux boutons distincts **S’inscrire** / **Se connecter** dans l’en-tête, pages dédiées `inscription.html` et `connexion.html`, lien vers l’autre page en bas, choix Acheteur/Commerçant et « Mot de passe oublié » honnête |
+| Un seul lien « Connexion ou inscription » et des onglets sur une même page | Deux boutons distincts **S’inscrire** / **Se connecter** dans l’en-tête, vues `connexion.html` et `inscription.html` reliées par une transition glissante (panneau sombre de droite à gauche), bouton « ← Accueil », « Mot de passe oublié » honnête ; **comptes clients uniquement**, sans espace commerçant |
 | Connexion par téléphone uniquement | Colonne `email` unique, identifiant email **ou** téléphone à l’inscription et à la connexion, contrainte `phone IS NOT NULL OR email IS NOT NULL` |
 | Aucune connexion Google | Flux OAuth 2.1 + PKCE (`/api/google/start`, `/api/google/callback`), `state` et `code_verifier` à usage unique en base, session HttpOnly, rattachement au parrain ; activé uniquement avec `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` et `CHINA_DEAL_ORIGIN` HTTPS |
 | Attribution du code de parrainage | Code unique généré pour chaque nouveau compte et attribué aux comptes existants par la migration 003 |

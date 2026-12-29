@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Connectez-vous ou créez un compte CHINA DEAL sur une seule page, avec email, téléphone ou Google." />
+  <meta name="description" content="Connectez-vous à votre espace client CHINA DEAL ou créez un compte avec votre email, votre téléphone ou Google." />
   <title>Connexion — CHINA DEAL</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -36,9 +36,9 @@
         </span>
       </div>
       <div class="top-bar-right">
-        <a class="top-action-btn auth-signup-link" href="inscription.html" data-focus-side="register">S’inscrire</a>
+        <a class="top-action-btn auth-signup-link" href="inscription.html" data-switch="register">S’inscrire</a>
         <span class="top-divider auth-guest-divider" aria-hidden="true"></span>
-        <a class="top-action-btn auth-login-link" href="connexion.html" data-focus-side="login">Se connecter</a>
+        <a class="top-action-btn auth-login-link" href="connexion.html" data-switch="login">Se connecter</a>
         <a class="top-action-btn auth-member-link" href="compte.html" id="authHeaderLabel" hidden>Mon compte</a>
         <span class="top-divider auth-member-divider" aria-hidden="true" hidden></span>
         <button class="top-action-btn auth-logout-btn" type="button" id="headerLogoutBtn" hidden>Se déconnecter</button>
@@ -152,24 +152,30 @@
   </nav>
 
   <main class="container inner-main auth-page" id="contenu">
-    <div class="auth-duo" id="authDuo" data-focus="login">
-      <div class="auth-indicator" aria-hidden="true"></div>
-      <section class="auth-col" data-side="login" aria-label="Connexion">
-        <p class="auth-col-kicker">Déjà inscrit ?</p>
-        <h1>Connexion</h1>
-        <p class="auth-subtitle">Retrouvez vos commandes et votre parrainage.</p>
-        <p id="loginStatus" class="account-feedback" role="status" aria-live="polite" hidden></p>
-        <form id="loginForm" class="auth-form">
-          <label class="field">Adresse email ou téléphone
-            <input name="identifier" type="text" autocomplete="username" required maxlength="254" placeholder="vous@email.com ou +226 70 00 00 00" />
-          </label>
-          <div class="field-label-row">
-            <label for="loginPassword">Mot de passe</label>
-            <a href="mot-de-passe-oublie.html" class="auth-link-small">Mot de passe oublié ?</a>
-          </div>
-          <input id="loginPassword" name="password" type="password" autocomplete="current-password" required maxlength="128" class="auth-password-input" />
-          <button class="btn-gold-pill btn-full" type="submit" disabled>Se connecter</button>
-        </form>
+<div class="auth-stage" id="authStage" data-view="login">
+      <div class="auth-track" id="authTrack">
+        <div class="auth-slide">
+      <section class="auth-white-panel" aria-label="Connexion">
+        <div class="auth-white-inner">
+          <a href="index.html" class="auth-home-btn">&larr; Accueil</a>
+        <div class="auth-logo" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="14" fill="#e6a825"/><path d="M18 25h28l5 27H13z" fill="#0e0e0e"/><path d="M23 26v-8a9 9 0 0 1 18 0v8" stroke="#0e0e0e" stroke-width="4" stroke-linecap="round"/></svg>
+        </div>
+        <p class="auth-brand-name">CHINA <strong>DEAL</strong></p>
+          <h1>Connexion</h1>
+          <p class="auth-subtitle">Accédez à votre espace client CHINA DEAL.</p>
+          <p id="loginStatus" class="account-feedback" role="status" aria-live="polite" hidden></p>
+          <form id="loginForm" class="auth-form">
+            <label class="field">Adresse email ou téléphone
+              <input name="identifier" type="text" autocomplete="username" required maxlength="254" placeholder="vous@email.com ou +226 70 00 00 00" />
+            </label>
+            <div class="field-label-row">
+              <label for="loginPassword">Mot de passe</label>
+              <a href="mot-de-passe-oublie.html" class="auth-link-small">Mot de passe oublié ?</a>
+            </div>
+            <input id="loginPassword" name="password" type="password" autocomplete="current-password" required maxlength="128" class="auth-password-input" />
+            <button class="btn-gold-pill btn-full" type="submit" disabled>Se connecter</button>
+          </form>
         <div class="auth-divider"><span>OU</span></div>
         <button type="button" class="google-btn" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.4Z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.7-5.6-4H3.1v2.6A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.4 14.1a6 6 0 0 1 0-3.8V7.7H3.1a10 10 0 0 0 0 8.6l3.3-2.2Z"/><path fill="#EA4335" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.8-2.8A10 10 0 0 0 3.1 7.7l3.3 2.6C7.2 7.7 9.4 6 12 6Z"/></svg>
@@ -177,32 +183,55 @@
         </button>
         <p class="service-note google-note" hidden>Google : configuration en cours.</p>
 
-        <p class="auth-switch">Pas encore de compte ? <a href="inscription.html" class="auth-switch-link" data-focus-side="register">Créer un compte</a></p>
-      </section>
-      <div class="auth-col-sep" aria-hidden="true"></div>
-      <section class="auth-col" data-side="register" aria-label="Inscription">
-        <p class="auth-col-kicker">Nouveau sur CHINA DEAL ?</p>
-        <h1>Créer un compte</h1>
-        <p class="auth-subtitle">Votre code de parrainage est attribué automatiquement.</p>
-        <p id="registerStatus" class="account-feedback" role="status" aria-live="polite" hidden></p>
-        <div class="account-type-grid" role="group" aria-label="Type de compte">
-          <button type="button" class="account-type-card active" id="typeBuyer" aria-pressed="true">
-            <strong>Acheteur</strong><span>Commander des produits</span>
-          </button>
-          <button type="button" class="account-type-card" id="typeSeller" aria-pressed="false">
-            <strong>Commerçant</strong><span>Bientôt disponible</span>
-          </button>
+          <p class="auth-switch">Pas encore de compte ? <a href="inscription.html" class="auth-switch-link" data-switch="register">Créer un compte</a></p>
         </div>
-        <form id="registerForm" class="auth-form auth-form-grid">
-          <label class="field">Nom <input name="lastName" autocomplete="family-name" required maxlength="100" /></label>
-          <label class="field">Prénom <input name="firstName" autocomplete="given-name" required maxlength="100" /></label>
-          <label class="field">Ville <input name="city" autocomplete="address-level2" required maxlength="120" /></label>
-          <label class="field">Quartier <input name="neighborhood" autocomplete="address-level3" required maxlength="120" /></label>
-          <label class="field">Email ou téléphone <input name="identifier" type="text" autocomplete="username" required maxlength="254" placeholder="vous@email.com ou +226 70 00 00 00" /></label>
-          <label class="field">Code parrain (facultatif) <input name="referralCode" type="text" maxlength="12" placeholder="Ex : AB12CD34" autocomplete="off" /></label>
-          <label class="field field-full">Mot de passe <input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required placeholder="10 caractères minimum" /></label>
-          <button class="btn-gold-pill btn-full field-full" type="submit" disabled>Créer mon compte</button>
-        </form>
+      </section>
+      <section class="auth-dark-panel" aria-label="CHINA DEAL">
+        <div class="auth-dark-inner">
+        <div class="auth-logo" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="14" fill="#e6a825"/><path d="M18 25h28l5 27H13z" fill="#0e0e0e"/><path d="M23 26v-8a9 9 0 0 1 18 0v8" stroke="#0e0e0e" stroke-width="4" stroke-linecap="round"/></svg>
+        </div>
+        <p class="auth-brand-name">CHINA <strong>DEAL</strong></p>
+          <h2>Bon retour sur CHINA DEAL !</h2>
+          <p>Retrouvez vos commandes, leur suivi jusqu’au Burkina Faso et vos récompenses de parrainage, depuis un seul espace client.</p>
+          <div class="auth-tags"><span>Burkina Faso</span><span>Parrainage récompensé</span><span>Suivi de commande</span></div>
+<button type="button" class="auth-dark-btn" data-switch="register">Créer un compte</button>
+        </div>
+      </section>
+        </div>
+        <div class="auth-slide">
+      <section class="auth-dark-panel" aria-label="CHINA DEAL">
+        <div class="auth-dark-inner">
+        <div class="auth-logo" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="14" fill="#e6a825"/><path d="M18 25h28l5 27H13z" fill="#0e0e0e"/><path d="M23 26v-8a9 9 0 0 1 18 0v8" stroke="#0e0e0e" stroke-width="4" stroke-linecap="round"/></svg>
+        </div>
+        <p class="auth-brand-name">CHINA <strong>DEAL</strong></p>
+          <h2>Rejoignez CHINA DEAL !</h2>
+          <p>Créez votre compte client, obtenez automatiquement votre code de parrainage et suivez vos commandes en toute simplicité.</p>
+          <div class="auth-tags"><span>Burkina Faso</span><span>Parrainage récompensé</span><span>Suivi de commande</span></div>
+<button type="button" class="auth-dark-btn" data-switch="login">Se connecter</button>
+        </div>
+      </section>
+      <section class="auth-white-panel" aria-label="Inscription">
+        <div class="auth-white-inner">
+          <a href="index.html" class="auth-home-btn">&larr; Accueil</a>
+        <div class="auth-logo" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="14" fill="#e6a825"/><path d="M18 25h28l5 27H13z" fill="#0e0e0e"/><path d="M23 26v-8a9 9 0 0 1 18 0v8" stroke="#0e0e0e" stroke-width="4" stroke-linecap="round"/></svg>
+        </div>
+        <p class="auth-brand-name">CHINA <strong>DEAL</strong></p>
+          <h1>Créer un compte</h1>
+          <p class="auth-subtitle">Votre code de parrainage est attribué automatiquement.</p>
+          <p id="registerStatus" class="account-feedback" role="status" aria-live="polite" hidden></p>
+          <form id="registerForm" class="auth-form auth-form-grid">
+            <label class="field">Nom <input name="lastName" autocomplete="family-name" required maxlength="100" /></label>
+            <label class="field">Prénom <input name="firstName" autocomplete="given-name" required maxlength="100" /></label>
+            <label class="field">Ville <input name="city" autocomplete="address-level2" required maxlength="120" /></label>
+            <label class="field">Quartier <input name="neighborhood" autocomplete="address-level3" required maxlength="120" /></label>
+            <label class="field">Email ou téléphone <input name="identifier" type="text" autocomplete="username" required maxlength="254" placeholder="vous@email.com ou +226 70 00 00 00" /></label>
+            <label class="field">Code parrain (facultatif) <input name="referralCode" type="text" maxlength="12" placeholder="Ex : AB12CD34" autocomplete="off" /></label>
+            <label class="field field-full">Mot de passe <input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required placeholder="10 caractères minimum" /></label>
+            <button class="btn-gold-pill btn-full field-full" type="submit" disabled>Créer mon compte</button>
+          </form>
         <div class="auth-divider"><span>OU</span></div>
         <button type="button" class="google-btn" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.4Z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.7-5.6-4H3.1v2.6A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.4 14.1a6 6 0 0 1 0-3.8V7.7H3.1a10 10 0 0 0 0 8.6l3.3-2.2Z"/><path fill="#EA4335" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.8-2.8A10 10 0 0 0 3.1 7.7l3.3 2.6C7.2 7.7 9.4 6 12 6Z"/></svg>
@@ -210,9 +239,13 @@
         </button>
         <p class="service-note google-note" hidden>Google : configuration en cours.</p>
 
-        <p class="auth-switch">Déjà un compte ? <a href="connexion.html" class="auth-switch-link" data-focus-side="login">Se connecter</a></p>
+          <p class="auth-switch">Déjà un compte ? <a href="connexion.html" class="auth-switch-link" data-switch="login">Se connecter</a></p>
+        </div>
       </section>
+        </div>
+      </div>
     </div>
+    <noscript><p class="service-note">JavaScript est nécessaire pour afficher la transition et utiliser les comptes CHINA DEAL.</p></noscript>
   </main>
 
   <footer class="inner-footer">
