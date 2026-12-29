@@ -22,7 +22,10 @@ async function main() {
     if (!validateEntry(r) || seen.has(r.id) || !Array.isArray(r.images) || !r.images.length || r.images.length > 4 ||
         r.images.some((k) => !/^[a-f0-9]{28}\.jpg$/.test(k)) ||
         !Array.isArray(r.supplierPrices) || r.supplierPrices.some((p) => !Number.isSafeInteger(p.xof) || p.xof < 0 ||
-          !Number.isSafeInteger(p.xof + commission)))
+          !Number.isSafeInteger(p.xof + commission)) ||
+        (r.audience != null && !['homme','femme','unisexe'].includes(r.audience)) ||
+        (r.shoeType != null && !['sneakers','sport','ballerines','tissees','mocassins','ville','sandales','autres'].includes(r.shoeType)) ||
+        (r.categorySlug !== 'chaussures' && (r.audience != null || r.shoeType != null)))
       throw Error('Fiche invalide : ' + r.id);
     seen.add(r.id);
   }
@@ -38,10 +41,18 @@ async function main() {
         if (image.length > 300000 || image[0] !== 255 || image[1] !== 216) throw Error('Image JPEG invalide.');
         photos.push({product_id:r.id,position:i,image:image.toString('base64')});
       }
-      const payload = batch.map((r) => ({id:r.id,category_slug:r.categorySlug,name:r.name,
-        description:r.description,source_ref:r.sourceRef,
-        supplier_prices:r.supplierPrices.map((p) => ({ ...p, saleXof:p.xof+commission })),
-        source_details:{text:r.sourceText,code:r.code}}));
+      const payload = batch.map((r) => {
+        const supplierPrices = r.supplierPrices.map((p) => ({ ...p, saleXof:p.xof+commission }));
+        // A single public price uses the highest listed supplier variant, rounded upward
+        // to the next 10 FCFA so the displayed amount never undercuts the source range.
+        const maxSalePrice = supplierPrices.length ? Math.max(...supplierPrices.map((p) => p.saleXof)) : null;
+        const price = maxSalePrice === null ? null : Math.ceil(maxSalePrice / 10) * 10;
+        return {id:r.id,category_slug:r.categorySlug,name:r.name,description:r.description,
+          source_ref:r.sourceRef,price,supplier_prices:supplierPrices,
+          source_details:{text:r.sourceText,code:r.code,
+            ...(r.audience ? {audience:r.audience} : {}),
+            ...(r.shoeType ? {shoeType:r.shoeType} : {})}};
+      });
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
