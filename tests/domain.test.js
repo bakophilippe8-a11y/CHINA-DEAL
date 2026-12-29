@@ -37,7 +37,7 @@ test('public prices round upward to the next ten and shoe metadata is explicit',
   assert.equal(d.roundPrice(4346), 4350);
   assert.equal(d.roundPrice(4300), 4300);
   assert.equal(d.roundPrice(null), null);
-  assert.equal(d.price(4346).replace(/[\\s\\u00a0\\u202f]/g, ''), '4350FCFA');
+  assert.equal(d.price(4346).replace(/[\s\u00a0\u202f]/g, ''), '4350FCFA');
   const shoe = d.validateProduct(record({ categorySlug: 'chaussures', price: 4057,
     audience: 'femme', shoeType: 'ballerines' }));
   assert.equal(shoe.price, 4060);
