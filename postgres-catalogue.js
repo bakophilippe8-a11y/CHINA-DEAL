@@ -45,11 +45,11 @@ function createCatalogStore(pool) {
     async save(input, published = false) {
       const p = validateEntry(input);
       if (!p || typeof published !== 'boolean') throw Error('Référence invalide.');
-      await pool.query('INSERT INTO ' + table +
-        ' (id,category_slug,name,description,price,image_path,source_ref,source_details,published,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)' +
+      await pool.query('INSERT INTO ' + table + ' AS existing
+        (id,category_slug,name,description,price,image_path,source_ref,source_details,published,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)' +
         ' ON CONFLICT (id) DO UPDATE SET category_slug=EXCLUDED.category_slug,name=EXCLUDED.name,' +
         ' description=EXCLUDED.description,price=EXCLUDED.price,image_path=EXCLUDED.image_path,' +
-        ' source_ref=EXCLUDED.source_ref,source_details=COALESCE(china_deal_private.products.source_details,\'{}\'::jsonb) || EXCLUDED.source_details,' +
+        ' source_ref=EXCLUDED.source_ref,source_details=COALESCE(existing.source_details,\'{}\'::jsonb) || EXCLUDED.source_details,' +
         ' published=EXCLUDED.published,updated_at=EXCLUDED.updated_at',
         [p.id,p.categorySlug,p.name,p.description,p.price,p.imagePath,p.sourceRef,
           JSON.stringify({ ...(p.audience ? { audience: p.audience } : {}), ...(p.shoeType ? { shoeType: p.shoeType } : {}) }),
