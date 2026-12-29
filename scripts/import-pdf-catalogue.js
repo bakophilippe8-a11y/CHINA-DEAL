@@ -57,13 +57,14 @@ async function main() {
       try {
         await client.query('BEGIN');
         await client.query(`INSERT INTO china_deal_private.products
-          (id,category_slug,name,description,source_ref,supplier_prices,source_details,published,updated_at)
-          SELECT id,category_slug,name,description,source_ref,supplier_prices,source_details,$2,$3
+          (id,category_slug,name,description,price,source_ref,supplier_prices,source_details,published,updated_at)
+          SELECT id,category_slug,name,description,price,source_ref,supplier_prices,source_details,$2,$3
           FROM jsonb_to_recordset($1::jsonb) AS x(id text,category_slug text,name text,description text,
-          source_ref text,supplier_prices jsonb,source_details jsonb)
+          price bigint,source_ref text,supplier_prices jsonb,source_details jsonb)
           ON CONFLICT (id) DO UPDATE SET category_slug=EXCLUDED.category_slug,name=EXCLUDED.name,
-          description=EXCLUDED.description,source_ref=EXCLUDED.source_ref,supplier_prices=EXCLUDED.supplier_prices,
-          source_details=EXCLUDED.source_details,published=EXCLUDED.published,updated_at=EXCLUDED.updated_at`,
+          description=EXCLUDED.description,price=EXCLUDED.price,source_ref=EXCLUDED.source_ref,
+          supplier_prices=EXCLUDED.supplier_prices,source_details=EXCLUDED.source_details,
+          published=EXCLUDED.published,updated_at=EXCLUDED.updated_at`,
           [JSON.stringify(payload),publish,Date.now()]);
         await client.query('DELETE FROM china_deal_private.product_images WHERE product_id=ANY($1::text[])',[batch.map((r) => r.id)]);
         await client.query(`INSERT INTO china_deal_private.product_images (product_id,position,image)
