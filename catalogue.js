@@ -19,8 +19,11 @@
     sandales: 'Sandales et claquettes',
     autres: 'Autres modèles'
   });
-  const roundPrice = (value) => Number.isSafeInteger(value) && value >= 0
-    ? Math.ceil(value / 10) * 10 : null;
+  const roundPrice = (value) => {
+    if (!Number.isSafeInteger(value) || value < 0) return null;
+    const rounded = Math.ceil(value / 10) * 10;
+    return Number.isSafeInteger(rounded) ? rounded : null;
+  };
   const price = (value) => {
     const rounded = roundPrice(value);
     return rounded === null ? 'Prix à confirmer'
