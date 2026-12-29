@@ -52,9 +52,13 @@
     add.addEventListener('click', () => addToCart(product));
     actions.append(add, link('Détails', href, 'btn-view-product'));
     info.append(link(cat.name, 'categorie.html?cat=' + cat.slug, 'product-cat'),
-      title, el('p', 'product-price', d.price(product.price)), actions);
+      title, el('p', 'product-price', displayPrice(product)), actions);
     article.append(visual, info);
     return article;
+  }
+  function displayPrice(product) {
+    return product.price !== null ? d.price(product.price) : product.catalogPrices?.length
+      ? 'Prix indicatif · ' + d.price(product.catalogPrices[0]) : d.price(null);
   }
   function productVisual(product, cat, className) {
     if (!product.imagePath) return icon(cat, className);
@@ -66,7 +70,19 @@
     return img;
   }
   function cards(root, products) {
-    root.replaceChildren(...products.map(card));
+    root.replaceChildren();
+    let index = 0;
+    const more = el('button', 'btn-view-product catalogue-more', 'Afficher davantage');
+    more.type = 'button';
+    function append() {
+      more.remove();
+      const end = Math.min(index + 48, products.length);
+      root.append(...products.slice(index,end).map(card));
+      index = end;
+      if (index < products.length) root.append(more);
+    }
+    more.addEventListener('click', append);
+    append();
   }
   function catalogEmpty(root, filtered = false) {
     state(root, filtered ? 'Aucune référence dans cette catégorie' : 'Catalogue en préparation',
@@ -192,8 +208,27 @@
       visual.append(productVisual(product, cat, 'detail-icon'));
       const info = el('div', 'detail-info');
       info.append(link(cat.name, 'categorie.html?cat=' + cat.slug, 'product-cat'),
-        el('h1', '', product.name), el('p', 'detail-price', d.price(product.price)),
+        el('h1', '', product.name), el('p', 'detail-price', displayPrice(product)),
         el('p', 'detail-desc', product.description));
+      if (product.catalogPrices.length) {
+        info.append(el('p', 'service-note', 'Prix indicatifs selon les quantités ou pointures. Conditions et disponibilité à confirmer.'));
+        const prices = el('ul', 'order-events');
+        product.catalogPrices.forEach((p) => prices.append(el('li', '', d.price(p))));
+        info.append(prices);
+      }
+      if (product.imagePaths.length > 1) {
+        const gallery = el('div', 'catalogue-gallery');
+        product.imagePaths.forEach((src, i) => {
+          const btn = el('button', 'catalogue-preview');
+          btn.type = 'button';
+          const img = el('img', 'catalogue-image');
+          img.src = src; img.alt = 'Vue ' + (i+1);
+          btn.append(img);
+          btn.addEventListener('click', () => visual.replaceChildren(productVisual({ ...product, imagePath: src }, cat, 'detail-icon')));
+          gallery.append(btn);
+        });
+        info.append(gallery);
+      }
       const actions = el('div', 'detail-actions');
       const picker = el('div', 'qty-picker');
       const minus = el('button', '', '−');
@@ -243,7 +278,7 @@
         const info = el('div', 'cart-item-info');
         info.append(product ? link(product.name, 'produit.html?id=' + encodeURIComponent(product.id), '') :
           el('strong', '', 'Référence indisponible'));
-        if (product) info.append(el('span', '', d.price(product.price)));
+        if (product) info.append(el('span', '', displayPrice(product)));
         const quantity = el('div', 'cart-qty');
         for (const delta of [-1, 1]) {
           const btn = el('button', 'qty-btn', delta < 0 ? '−' : '+');

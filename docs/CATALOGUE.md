@@ -36,6 +36,16 @@ npm run catalogue:import -- chemin/vers/references.json --publish
 
 L’import est transactionnel. Un identifiant existant est mis à jour et son état de publication prend la valeur demandée. Réimporter sans `--publish` retire donc ces références du catalogue public. Les autres références restent intactes. Ne pas versionner les sources privées ni les secrets.
 
+## Import des miniatures et prix indicatifs
+
+L’outil `scripts/import-pdf-catalogue.js` importe un dossier contenant `products.jsonl` et `images/`. Chaque fiche conserve sa source et ses tarifs d’origine dans le schéma privé.
+
+```sh
+node scripts/import-pdf-catalogue.js chemin/vers/dossier --publish --commission=500
+```
+
+La commission est ajoutée à chaque tarif converti. Les prix affichés restent indicatifs tant que leurs conditions de quantité et de pointure ne sont pas confirmées. Les miniatures sont accessibles uniquement pour les fiches publiées. L’option `--limit=20` permet de vérifier un premier lot.
+
 ## Demandes depuis le panier
 
 Un client connecté disposant d’un téléphone, d’une ville et d’un quartier peut envoyer une demande pour des références publiées dont le prix est connu. Le serveur contrôle les prix et conserve un instantané des articles et des coordonnées. La demande reste en attente de confirmation. Les frais, la disponibilité et les délais doivent être confirmés par l’équipe. Aucun paiement n’est effectué.

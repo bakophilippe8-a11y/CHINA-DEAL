@@ -132,3 +132,15 @@ test('email identifiers are rate limited and referral data excludes other codes'
   const dashboard = (await call('/api/referrals', 'GET', undefined, sponsor.cookie)).body.referral;
   assert.equal(JSON.stringify(dashboard).includes(child.profile.referralCode), false);
 });
+
+test('catalogue images are served only for published references', async () => {
+  const p = { id: 'TEST_IMAGE', categorySlug: 'chaussures', name: 'TEST_IMAGE', sourceRef: 'TEST_ONLY' };
+  await store.catalog.save(p, true);
+  await store.pool.query('INSERT INTO china_deal_private.product_images (product_id,position,image) VALUES ($1,0,$2)',
+    [p.id, Buffer.from([255,216,255,217])]);
+  const response = await fetch(origin + '/api/catalog/images/TEST_IMAGE/0');
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'image/jpeg');
+  await store.catalog.save(p, false);
+  assert.equal((await fetch(origin + '/api/catalog/images/TEST_IMAGE/0')).status, 404);
+});

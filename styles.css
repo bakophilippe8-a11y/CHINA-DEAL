@@ -5302,3 +5302,6 @@ body[data-page="inscription"] .inner-main {
 }
 .catalogue-image { display: block; width: 100%; height: 100%; object-fit: contain; }
 .detail-visual .catalogue-image { max-height: 420px; }
+.catalogue-more { grid-column: 1 / -1; justify-self: center; }
+.catalogue-gallery { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.catalogue-preview { width: 64px; height: 64px; border: 1px solid #ddd; background: #fff; cursor: pointer; }

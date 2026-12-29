@@ -383,6 +383,22 @@ test('order request retains its retry key and clears the cart only after success
   await page.reload();
   await expect(page.locator('#cartPageRoot')).toContainText('Votre panier est vide');
 });
+test('approximate search finds a reference and its gallery switches images', async ({ page }) => {
+  const imagePaths = ['/api/catalog/images/TEST_A/0', '/api/catalog/images/TEST_A/1'];
+  await page.route('**/api/catalog', (route) => route.fulfill({ json: { products: [
+    { id: 'TEST_A', name: 'Baskets TEST_A', categorySlug: 'chaussures',
+      imagePath: imagePaths[0], imagePaths, catalogPrices: [3424, 3277] }
+  ] } }));
+  await page.route('**/api/catalog/images/TEST_A/*', (route) => route.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="gold"/></svg>'
+  }));
+  await page.goto('/recherche.html?q=basktes');
+  await expect(page.getByRole('heading', { name: 'Baskets TEST_A' })).toBeVisible();
+  await page.goto('/produit.html?id=TEST_A');
+  await expect(page.locator('.detail-info')).toContainText('Prix indicatifs');
+  await page.locator('.catalogue-preview').nth(1).click();
+  await expect(page.locator('.detail-visual img')).toHaveAttribute('src', imagePaths[1]);
+});
 test('catalogue fields are rendered as text', async ({ page }) => {
   await page.route('**/api/catalog', async (route) => {
     const record = { id: 'TEST_X', name: '<img src=x onerror=alert(1)>', categorySlug: 'chaussures',

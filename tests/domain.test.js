@@ -32,6 +32,12 @@ test('price validation, search normalization and absent prices', () => {
   assert.equal(d.search([record({ name: 'ÉTÉ' })], 'ete').length, 1);
   assert.equal(d.search([record()], 'inconnu').length, 0);
 });
+test('search tolerates approximate names and accents', () => {
+  const items = [record({ name: 'Baskets RF-524' }), record({ name: 'Mocassins ZS-001' })];
+  assert.equal(d.search(items, 'basktes').length, 1);
+  assert.equal(d.search(items, 'rf 524').length, 1);
+  assert.equal(d.search(items, 'mocassin').length, 1);
+});
 test('cart sanitizes malformed storage, merges legacy IDs and bounds quantities', () => {
   const s = storage();
   s.setItem('china_deal_cart_v1', JSON.stringify([{ id: 12, qty: 2 }, { id: '12', qty: 200 },

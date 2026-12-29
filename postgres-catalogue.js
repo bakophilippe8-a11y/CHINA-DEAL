@@ -15,9 +15,21 @@ function createCatalogStore(pool) {
   const table = 'china_deal_private.products';
   return {
     async list() {
-      const rows = (await pool.query('SELECT * FROM ' + table + ' WHERE published=true ORDER BY category_slug,name,id')).rows;
+      const rows = (await pool.query('SELECT p.*, ARRAY(SELECT position FROM china_deal_private.product_images i' +
+        ' WHERE i.product_id=p.id ORDER BY position) AS positions FROM ' + table +
+        ' p WHERE published=true ORDER BY category_slug,name,id')).rows;
       return rows.map((r) => ({ id: r.id, categorySlug: r.category_slug, name: r.name,
-        description: r.description, price: r.price == null ? null : Number(r.price), imagePath: r.image_path }));
+        description: r.description, price: r.price == null ? null : Number(r.price),
+        imagePath: r.positions.length ? '/api/catalog/images/' + r.id + '/' + r.positions[0] : r.image_path,
+        imagePaths: r.positions.map((pos) => '/api/catalog/images/' + r.id + '/' + pos),
+        catalogPrices: Array.isArray(r.supplier_prices) ? r.supplier_prices.map((p) => p.saleXof)
+          .filter((n) => Number.isSafeInteger(n) && n >= 0) : [] }));
+    },
+    async image(id, position) {
+      if (!validId(id) || !/^[0-3]$/.test(String(position))) return null;
+      const row = (await pool.query('SELECT i.image FROM china_deal_private.product_images i JOIN ' + table +
+        ' p ON p.id=i.product_id WHERE p.published=true AND p.id=$1 AND i.position=$2', [id, Number(position)])).rows[0];
+      return row?.image || null;
     },
     // The operator must explicitly publish. Updating a draft never publishes it.
     async save(input, published = false) {

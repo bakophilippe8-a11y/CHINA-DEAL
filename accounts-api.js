@@ -108,7 +108,9 @@ function createAccountApi(accountStore) {
         pathname !== '/api/google/start' && pathname !== '/api/google/callback')
       return respond(res, 404, { error: 'Route inconnue.' });
     const orderMatch = /^\/api\/orders\/([A-Z0-9-]{4,40})$/.exec(pathname);
-    if (!routes[pathname] && !orderMatch) return respond(res, 404, { error: 'Route inconnue.' });
+    const imageMatch = /^\/api\/catalog\/images\/([A-Za-z0-9_-]{1,80})\/([0-3])$/.exec(pathname);
+    if (!routes[pathname] && !orderMatch && !imageMatch) return respond(res, 404, { error: 'Route inconnue.' });
+    if (imageMatch && req.method !== 'GET') return respond(res, 405, { error: 'Méthode refusée.' });
     if (pathname === '/api/orders' && req.method === 'POST') { /* handled below */ }
     else if (routes[pathname] && req.method !== routes[pathname]) return respond(res, 405, { error: 'Méthode refusée.' });
     if (orderMatch && req.method !== 'GET') return respond(res, 405, { error: 'Méthode refusée.' });
@@ -123,6 +125,12 @@ function createAccountApi(accountStore) {
     }
     try {
       const db = store();
+      if (imageMatch) {
+        const image = await db.catalog?.image(imageMatch[1], imageMatch[2]);
+        if (!image) return respond(res, 404, { error: 'Visuel introuvable.' });
+        res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=300' });
+        res.end(image); return;
+      }
       if (pathname === '/api/catalog') {
         if (!db.catalog) return respond(res, 503, { error: 'Catalogue indisponible.' });
         return respond(res, 200, { products: await db.catalog.list() });
