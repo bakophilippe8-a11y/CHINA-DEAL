@@ -164,9 +164,36 @@ test('email registration, automatic referral code, logout and email login', asyn
   await page.goto('/compte.html');
   await expect(page.locator('#profileForm [name=city]')).toHaveValue('Ouahigouya');
 });
-test('registration accepts a sponsor code from the link', async ({ page }) => {
-  await page.goto('/inscription.html?parrain=AB12CD34');
-  await expect(page.locator('#registerForm [name=referralCode]')).toHaveValue('AB12CD34');
+test('no manual referral code field; code assigned automatically and link sponsor applied', async ({ page }) => {
+  const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4173';
+  const sponsorRes = await page.request.post(base + '/api/register', {
+    headers: { Origin: base },
+    data: { lastName: 'SPONSOR', firstName: 'SPONSOR', phone: String(Date.now()).slice(-8),
+      city: 'Kadi', neighborhood: 'Centre', password: 'test-password-123' }
+  });
+  expect(sponsorRes.status()).toBe(201);
+  const sponsorCode = (await sponsorRes.json()).profile.referralCode;
+  await page.goto('/inscription.html?parrain=' + sponsorCode);
+  await expect(page.locator('#registerForm [name=referralCode]')).toHaveCount(0);
+  await expect(page.getByText('Votre code de parrainage est attribué automatiquement.')).toBeVisible();
+  let sentReferral = null;
+  await page.route('**/api/register', async (route) => {
+    sentReferral = JSON.parse(route.request().postData() || '{}').referralCode || null;
+    await route.continue();
+  });
+  const form = page.locator('#registerForm');
+  await form.locator('[name=lastName]').fill('TEST_NOM');
+  await form.locator('[name=firstName]').fill('TEST_PRENOM');
+  await form.locator('[name=city]').fill('Kadi');
+  await form.locator('[name=neighborhood]').fill('TEST_QUARTIER');
+  await form.locator('[name=identifier]').fill('auto.' + Date.now() + '@exemple.com');
+  await form.locator('[name=password]').fill('test-password-123');
+  await form.getByRole('button', { name: 'Créer mon compte' }).click();
+  await expect(page).toHaveURL(/\/index\.html/);
+  expect(sentReferral).toBe(sponsorCode);
+  await page.goto('/compte.html');
+  await page.locator('#tabParrainage').click();
+  expect((await page.locator('.code-box strong').textContent()).trim()).toMatch(/^[A-Z2-9]{8}$/);
 });
 test('compact auth layout: home button top-left and no desktop scroll at 1366x768 / 1920x1080', async ({ browser }) => {
   const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4173';

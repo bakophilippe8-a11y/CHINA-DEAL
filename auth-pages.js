@@ -9,6 +9,7 @@
   const googleBtns = [...document.querySelectorAll('.google-btn')];
   const googleNotes = [...document.querySelectorAll('.google-note')];
   const params = new URLSearchParams(window.location.search);
+  const sponsor = params.get('parrain');
   let available = false;
   let view = stage.dataset.view || (page === 'inscription' ? 'register' : 'login');
 
@@ -82,7 +83,13 @@
       message('Enregistrement en cours…');
       try {
         const data = Object.fromEntries(new FormData(form));
-        if (form === register && !data.referralCode) delete data.referralCode;
+        if (form === register) {
+          // No manual code field in the UI: only a sponsor link can pre-fill the referral.
+          const fromLink = sponsor && window.ChinaDealCommerce
+            ? window.ChinaDealCommerce.normalizeCode(sponsor) : '';
+          if (fromLink) data.referralCode = fromLink;
+          else delete data.referralCode;
+        }
         const result = await request(url, 'POST', data);
         if (window.ChinaDeal?.syncAuthHeader) window.ChinaDeal.syncAuthHeader(result.profile);
         message(success);
@@ -94,13 +101,9 @@
   bind(login, '/api/login', 'Connexion réussie.');
   bind(register, '/api/register', 'Compte créé.');
 
-  const sponsor = params.get('parrain');
-  if (sponsor && register.elements.referralCode) {
-    register.elements.referralCode.value = window.ChinaDealCommerce
-      ? window.ChinaDealCommerce.normalizeCode(sponsor) : '';
-    const guessed = window.ChinaDealCommerce ? window.ChinaDealCommerce.normalizeCode(sponsor) : '';
-    if (guessed && view === 'login') setView('register', false);
-  }
+  const sponsorCode = sponsor && window.ChinaDealCommerce
+    ? window.ChinaDealCommerce.normalizeCode(sponsor) : '';
+  if (sponsorCode && view === 'login') setView('register', false);
   googleBtns.forEach((btn) => btn.addEventListener('click', () => {
     window.location.href = '/api/google/start' + (sponsor ? '?parrain=' + encodeURIComponent(sponsor) : '');
   }));

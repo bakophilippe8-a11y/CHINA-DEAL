@@ -119,5 +119,6 @@ Le bouton « Toutes les catégories » ouvre et ferme un menu accessible au clav
 | Bouton dupliqué | Suppression de `.auth-dark-btn` (« Créer un compte » à droite et « Se connecter » dans la vue inscription) et du CSS associé ; lien « Pas encore de compte ? Créer un compte » conservé en bas du formulaire |
 | Contraste | `.auth-dark-panel .auth-brand-name` passé en blanc (`#ffffff`) avec « DEAL » or (`#e6a825`) au lieu du noir `#101010` illisible sur fond sombre |
 | Google | Implémentation OAuth 2.1 + PKCE réelle et vérifiée ; désactivée tant que `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` et `CHINA_DEAL_ORIGIN` (HTTPS) ne sont pas fournis |
+| Code de parrainage | Retrait du champ de saisie « Code parrain (facultatif) » : le code est attribué automatiquement à chaque nouveau compte côté serveur ; le lien `?parrain=CODE` rattache le filleul sans saisie manuelle |
 
 Vérifications : 26 tests Node réussis (`npm test`), 19 parcours Chromium réussis (`npm run test:browser`), 0 vulnérabilité (`npm audit`).
