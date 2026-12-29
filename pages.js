@@ -215,7 +215,7 @@
         const prices = el('ul', 'order-events');
         const mixed = new Set(product.catalogPriceCurrencies).size > 1;
         product.catalogPrices.forEach((p,i) => prices.append(el('li', '', d.price(p) +
-          (mixed && product.catalogPriceCurrencies[i] ? ' · conversion ' + product.catalogPriceCurrencies[i] : '')));
+          (mixed && product.catalogPriceCurrencies[i] ? ' · conversion ' + product.catalogPriceCurrencies[i] : ''))));
         info.append(prices);
       }
       if (product.imagePaths.length > 1) {
