@@ -19,6 +19,9 @@ function createCatalogStore(pool) {
         ' WHERE i.product_id=p.id ORDER BY position) AS positions FROM ' + table +
         ' p WHERE published=true ORDER BY category_slug,name,id')).rows;
       return rows.map((r) => ({ id: r.id, categorySlug: r.category_slug, name: r.name,
+        reference: typeof (r.source_details?.reference || r.source_details?.code) === 'string' &&
+          /^[A-Za-z0-9 _/-]{1,40}$/.test(r.source_details.reference || r.source_details.code)
+          ? (r.source_details.reference || r.source_details.code) : '',
         description: r.description, price: r.price == null ? null : Number(r.price),
         imagePath: r.positions.length ? '/api/catalog/images/' + r.id + '/' + r.positions[0] : r.image_path,
         imagePaths: r.positions.map((pos) => '/api/catalog/images/' + r.id + '/' + pos),

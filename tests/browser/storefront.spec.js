@@ -395,7 +395,7 @@ test('approximate search finds a reference and its gallery switches images', asy
   await page.goto('/recherche.html?q=basktes');
   await expect(page.getByRole('heading', { name: 'Baskets TEST_A' })).toBeVisible();
   await page.goto('/produit.html?id=TEST_A');
-  await expect(page.locator('.detail-info')).toContainText('Prix indicatifs');
+  await expect(page.locator('.detail-info')).toContainText('Tarif applicable et disponibilité à confirmer');
   await page.locator('.catalogue-preview').nth(1).click();
   await expect(page.locator('.detail-visual img')).toHaveAttribute('src', imagePaths[1]);
 });

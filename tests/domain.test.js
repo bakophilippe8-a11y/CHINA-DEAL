@@ -37,6 +37,7 @@ test('search tolerates approximate names and accents', () => {
   assert.equal(d.search(items, 'basktes').length, 1);
   assert.equal(d.search(items, 'rf 524').length, 1);
   assert.equal(d.search(items, 'mocassin').length, 1);
+  assert.equal(d.search([record({ name: 'Baskets', reference: 'BTKT2015' })], 'BTKT2015').length, 1);
 });
 test('cart sanitizes malformed storage, merges legacy IDs and bounds quantities', () => {
   const s = storage();

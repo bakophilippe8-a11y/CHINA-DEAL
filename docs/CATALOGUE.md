@@ -36,7 +36,7 @@ npm run catalogue:import -- chemin/vers/references.json --publish
 
 L’import est transactionnel. Un identifiant existant est mis à jour et son état de publication prend la valeur demandée. Réimporter sans `--publish` retire donc ces références du catalogue public. Les autres références restent intactes. Ne pas versionner les sources privées ni les secrets.
 
-## Import des miniatures et prix indicatifs
+## Import des miniatures et tarifs fournisseur
 
 L’outil `scripts/import-pdf-catalogue.js` importe un dossier contenant `products.jsonl` et `images/`. Chaque fiche conserve sa source et ses tarifs d’origine dans le schéma privé.
 
@@ -44,7 +44,18 @@ L’outil `scripts/import-pdf-catalogue.js` importe un dossier contenant `produc
 node scripts/import-pdf-catalogue.js chemin/vers/dossier --publish --commission=500
 ```
 
-La commission est ajoutée à chaque tarif converti. Les prix affichés restent indicatifs tant que leurs conditions de quantité et de pointure ne sont pas confirmées. Les miniatures sont accessibles uniquement pour les fiches publiées. L’option `--limit=20` permet de vérifier un premier lot.
+La commission est ajoutée à chaque tarif converti. Lorsque plusieurs tarifs figurent dans la source, la fiche affiche leur fourchette et rappelle que le tarif applicable et la disponibilité restent à confirmer. Les miniatures sont accessibles uniquement pour les fiches publiées. L’option `--limit=20` permet de vérifier un premier lot.
+
+## Mettre à jour les noms des fiches PDF
+
+Préparer un tableau JSON de fiches vérifiées contenant `id`, `name`, `reference` et `description`. Conserver les références fournisseur et éviter d’attribuer un nom de modèle ou une marque absents de la source.
+
+```sh
+node scripts/update-catalogue-names.js chemin/vers/fiches.json
+node scripts/update-catalogue-names.js chemin/vers/fiches.json --apply
+```
+
+La première commande valide le fichier sans écrire. La seconde met à jour les fiches PDF existantes dans une transaction, sans changer leurs images, tarifs ou état de publication.
 
 ## Demandes depuis le panier
 

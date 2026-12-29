@@ -21,6 +21,7 @@
         typeof record.name !== 'string' || !record.name.trim() || record.name.length > 200) return null;
     return {
       id: record.id,
+      reference: typeof record.reference === 'string' ? record.reference.slice(0,40) : '',
       categorySlug: record.categorySlug,
       name: record.name.trim(),
       description: typeof record.description === 'string' ? record.description.slice(0, 5000) : '',
@@ -91,7 +92,7 @@
     }
     const wanted = tokens(q).slice(0,12);
     return products.filter((p) => {
-      const words = tokens([p.name,p.description,category(p.categorySlug)?.name].join(' '));
+      const words = tokens([p.name,p.reference,p.description,category(p.categorySlug)?.name].join(' '));
       return wanted.every((a) => words.some((b) => near(a,b)));
     });
   }

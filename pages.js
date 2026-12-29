@@ -52,13 +52,18 @@
     add.addEventListener('click', () => addToCart(product));
     actions.append(add, link('Détails', href, 'btn-view-product'));
     info.append(link(cat.name, 'categorie.html?cat=' + cat.slug, 'product-cat'),
-      title, el('p', 'product-price', displayPrice(product)), actions);
+      title);
+    if (product.reference) info.append(el('p', 'service-note', 'Réf. ' + product.reference));
+    info.append(el('p', 'product-price', displayPrice(product)), actions);
     article.append(visual, info);
     return article;
   }
   function displayPrice(product) {
-    return product.price !== null ? d.price(product.price) : product.catalogPrices?.length
-      ? 'Prix indicatif · ' + d.price(product.catalogPrices[0]) : d.price(null);
+    if (product.price !== null) return d.price(product.price);
+    const prices = [...new Set(product.catalogPrices || [])].sort((a,b) => a-b);
+    if (!prices.length) return d.price(null);
+    return prices.length === 1 ? d.price(prices[0])
+      : 'De ' + d.price(prices[0]) + ' à ' + d.price(prices[prices.length-1]);
   }
   function productVisual(product, cat, className) {
     if (!product.imagePath) return icon(cat, className);
@@ -210,8 +215,9 @@
       info.append(link(cat.name, 'categorie.html?cat=' + cat.slug, 'product-cat'),
         el('h1', '', product.name), el('p', 'detail-price', displayPrice(product)),
         el('p', 'detail-desc', product.description));
+      if (product.reference) info.append(el('p', 'service-note', 'Référence fournisseur : ' + product.reference));
       if (product.catalogPrices.length) {
-        info.append(el('p', 'service-note', 'Prix indicatifs selon les quantités ou pointures. Conditions et disponibilité à confirmer.'));
+        info.append(el('p', 'service-note', 'Tarifs du catalogue fournisseur, commission incluse. Tarif applicable et disponibilité à confirmer.'));
         const prices = el('ul', 'order-events');
         const mixed = new Set(product.catalogPriceCurrencies).size > 1;
         product.catalogPrices.forEach((p,i) => prices.append(el('li', '', d.price(p) +
