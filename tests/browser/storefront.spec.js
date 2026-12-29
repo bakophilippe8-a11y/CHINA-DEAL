@@ -383,11 +383,12 @@ test('order request retains its retry key and clears the cart only after success
   await page.reload();
   await expect(page.locator('#cartPageRoot')).toContainText('Votre panier est vide');
 });
-test('approximate search finds a reference and its gallery switches images', async ({ page }) => {
+test('single rounded catalogue price, approximate search and product gallery', async ({ page }) => {
   const imagePaths = ['/api/catalog/images/TEST_A/0', '/api/catalog/images/TEST_A/1'];
   await page.route('**/api/catalog', (route) => route.fulfill({ json: { products: [
-    { id: 'TEST_A', name: 'Baskets TEST_A', categorySlug: 'chaussures',
-      imagePath: imagePaths[0], imagePaths, catalogPrices: [3424, 3277] }
+    { id: 'TEST_A', name: 'Baskets TEST_A', categorySlug: 'chaussures', price: 4346,
+      audience: 'femme', shoeType: 'sneakers', imagePath: imagePaths[0], imagePaths,
+      catalogPrices: [4057, 4346] }
   ] } }));
   await page.route('**/api/catalog/images/TEST_A/*', (route) => route.fulfill({
     contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="gold"/></svg>'
@@ -395,9 +396,41 @@ test('approximate search finds a reference and its gallery switches images', asy
   await page.goto('/recherche.html?q=basktes');
   await expect(page.getByRole('heading', { name: 'Baskets TEST_A' })).toBeVisible();
   await page.goto('/produit.html?id=TEST_A');
-  await expect(page.locator('.detail-info')).toContainText('Tarif applicable et disponibilité à confirmer');
+  await expect(page.locator('.detail-price')).toContainText(/4[\\s\\u00a0\\u202f]?350 FCFA/);
+  await expect(page.locator('.detail-info .order-events')).toHaveCount(0);
+  await expect(page.locator('.detail-info')).toContainText('Sneakers · Femme');
   await page.locator('.catalogue-preview').nth(1).click();
   await expect(page.locator('.detail-visual img')).toHaveAttribute('src', imagePaths[1]);
+});
+
+test('shoe category separates audience and shoe models without guessing unknown records', async ({ page }) => {
+  await page.route('**/api/catalog', (route) => route.fulfill({ json: { products: [
+    { id: 'MEN_SPORT', name: 'Chaussures sport homme', categorySlug: 'chaussures', price: 1000, audience: 'homme', shoeType: 'sport' },
+    { id: 'WOMEN_BALLET', name: 'Ballerines femme', categorySlug: 'chaussures', price: 2000, audience: 'femme', shoeType: 'ballerines' },
+    { id: 'WOMEN_SNEAKER', name: 'Sneakers femme', categorySlug: 'chaussures', price: 3000, audience: 'femme', shoeType: 'sneakers' },
+    { id: 'UNKNOWN_SHOE', name: 'Modèle à classer', categorySlug: 'chaussures', price: 4000 }
+  ] } }));
+  await page.goto('/categorie.html?cat=chaussures');
+  await expect(page.locator('#catGrid .product-card')).toHaveCount(4);
+  await page.getByRole('button', { name: 'Homme' }).click();
+  await expect(page.locator('#catGrid .product-card')).toHaveCount(1);
+  await expect(page.locator('#catGrid')).toContainText('Chaussures sport homme');
+  await page.getByRole('button', { name: 'Femme' }).click();
+  await expect(page.locator('#catGrid .product-card')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Ballerines', exact: true }).click();
+  await expect(page.locator('#catGrid .product-card')).toHaveCount(1);
+  await expect(page.locator('#catGrid')).toContainText('Ballerines femme');
+});
+
+test('Détails link navigates to the matching product page', async ({ page }) => {
+  await page.route('**/api/catalog', (route) => route.fulfill({ json: { products: [
+    { id: 'DETAIL_TEST', name: 'Produit test détails', categorySlug: 'chaussures',
+      audience: 'homme', shoeType: 'mocassins', price: 1250 }
+  ] } }));
+  await page.goto('/categorie.html?cat=chaussures');
+  await page.getByRole('link', { name: 'Détails' }).click();
+  await expect(page).toHaveURL(/\\/produit\\.html\\?id=DETAIL_TEST$/);
+  await expect(page.getByRole('heading', { name: 'Produit test détails' })).toBeVisible();
 });
 test('catalogue fields are rendered as text', async ({ page }) => {
   await page.route('**/api/catalog', async (route) => {
