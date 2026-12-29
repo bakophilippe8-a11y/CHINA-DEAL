@@ -21,7 +21,7 @@
   });
   const roundPrice = (value) => {
     if (!Number.isSafeInteger(value) || value < 0) return null;
-    const rounded = Math.ceil(value / 10) * 10;
+    const rounded = Math.ceil(value / 50) * 50;
     return Number.isSafeInteger(rounded) ? rounded : null;
   };
   const price = (value) => {
