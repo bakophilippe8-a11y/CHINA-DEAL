@@ -16,6 +16,18 @@ RESTRICTIONS :
 - Aucune clé secrète n'est affichée ni demandée.
 
 DÉPENDANCES : aucune installation requise (bibliothèque standard Python).
+
+RISQUE BUDGÉTAIRE : le plafond configuré n'est pas une garantie absolue.
+L'API OpenRouter facture à l'issue de chaque appel et `usage.cost` peut être
+absent, nul ou différé. Le script contrôle le budget AVANT chaque appel avec
+une estimation conservatrice et une marge de sécurité, puis met à jour le
+coût cumulé après chaque réponse ; il s'arrête dès que le plafond effectif
+est atteint, mais ne peut pas empêcher une facturation postérieure inconnue.
+
+CONFIRMATION COMMERCIALE : ce script ne confirme JAMAIS une marque ou un
+modèle. Les champs `proposed_brand` / `proposed_model` sont des hypothèses,
+`toute` valeur de `commercial_confirmation` renvoyée par l'API est ignorée et
+forcée à None, et le statut « identifié » est systématiquement rétrogradé.
 """
 
 import argparse
@@ -109,12 +121,14 @@ class ShoeStatus(Enum):
     NOT_IDENTIFIED = "non identifié"
 
 
+# Le statut IDENTIFIED n'est JAMAIS produit par ce script : la confirmation
+# commerciale exige une étape ultérieure indépendante avec source vérifiable.
+IDENTIFIED_ALIASES = {
+    "identifie", "identifié", "identified", "confirme", "confirmé",
+    "confirmed", "verifie", "vérifié", "verified",
+}
+
 STATUS_ALIASES = {
-    "identifie": ShoeStatus.IDENTIFIED,
-    "identifié": ShoeStatus.IDENTIFIED,
-    "identified": ShoeStatus.IDENTIFIED,
-    "confirme": ShoeStatus.IDENTIFIED,
-    "confirmé": ShoeStatus.IDENTIFIED,
     "probable": ShoeStatus.PROBABLE,
     "hypothese": ShoeStatus.PROBABLE,
     "hypothèse": ShoeStatus.PROBABLE,
@@ -178,6 +192,7 @@ class AnalysisConfig:
     delay_between_calls: float = 0.5
     retry_failed: bool = False
     check_tariffs: bool = False
+    safety_margin: float = 0.20  # marge de sécurité (fraction du plafond réservée)
     estimated_cost_usd: float = 0.0
     total_images: int = 0
     start_time: str = ""
@@ -233,7 +248,7 @@ def page_result_to_dict(result: PageResult) -> dict:
                 "confidence_level": s.confidence_level,
                 "verification_status": s.verification_status.value,
                 "justification": s.justification,
-                "commercial_confirmation": s.commercial_confirmation,
+                "commercial_confirmation": None,
                 "processed_at": s.processed_at,
             }
             for s in result.shoes
@@ -269,18 +284,19 @@ def normalize_bbox(raw: object, image_width: Optional[int] = None,
     return [round(v, 4) for v in vals]
 
 
-def normalize_status(raw: object, has_commercial_confirmation: bool) -> ShoeStatus:
+def normalize_status(raw: object) -> ShoeStatus:
     """
     Traduit le statut renvoyé par le modèle.
-    RÈGLE STRICTE : « identifié » n'est autorisé que si une source commerciale
-    vérifiable est présente. Sans cette source, le modèle ne produit que des
-    hypothèses (« probable » ou « non identifié »).
+    RÈGLE ABSOLUE : ce script ne produit JAMAIS ShoeStatus.IDENTIFIED.
+    Toute demande de statut « identifié / confirmé » est rétrogradée en
+    « probable » (ou « non identifié » si aucun indice de marque n'est présent).
+    La confirmation commerciale relève exclusivement d'une étape ultérieure
+    indépendante avec source vérifiable.
     """
     text = str(raw or "").strip().lower().replace("-", " ").replace("_", " ")
-    status = STATUS_ALIASES.get(text, ShoeStatus.NOT_IDENTIFIED)
-    if status == ShoeStatus.IDENTIFIED and not has_commercial_confirmation:
+    if text in IDENTIFIED_ALIASES:
         return ShoeStatus.PROBABLE
-    return status
+    return STATUS_ALIASES.get(text, ShoeStatus.NOT_IDENTIFIED)
 
 
 def normalize_clues(raw: object) -> List[str]:
@@ -431,6 +447,30 @@ def estimate_cost_usd(num_images: int, model: str = DEFAULT_MODEL,
     return round(cost, 6)
 
 
+def effective_budget_cap(max_cost_usd: float, safety_margin: float) -> float:
+    """Plafond opérationnel après réservation de la marge de sécurité."""
+    margin = min(0.95, max(0.0, float(safety_margin)))
+    return round(float(max_cost_usd) * (1.0 - margin), 6)
+
+
+def conservative_call_cost(model: str, input_price: float,
+                           output_price: float,
+                           api_cost: Optional[float]) -> tuple:
+    """
+    Retourne (cout_retenu, cout_reel_connu).
+    Si l'API ne fournit pas de coût réel exploitable (None ou 0), on retient
+    l'estimation conservatrice afin de ne pas sous-estimer le cumul.
+    """
+    if api_cost is not None:
+        try:
+            value = float(api_cost)
+            if value > 0:
+                return value, True
+        except (TypeError, ValueError):
+            pass
+    return estimate_cost_usd(1, model, input_price, output_price), False
+
+
 def call_openrouter_api(
     api_key: str, model: str, messages: list, max_tokens: int = 4000,
     max_retries: int = 3, retry_delay: float = 2.0,
@@ -463,14 +503,16 @@ def call_openrouter_api(
             with urllib_request.urlopen(req, timeout=REQUEST_TIMEOUT_SECONDS) as resp:
                 result = json.loads(resp.read().decode("utf-8"))
                 usage = result.get("usage", {})
-                cost = usage.get("cost")
-                if cost is None:
-                    cost = estimate_cost_usd(1, model)
+                raw_cost = usage.get("cost")
+                try:
+                    cost_usd = float(raw_cost) if raw_cost is not None else None
+                except (TypeError, ValueError):
+                    cost_usd = None
                 return {
                     "success": True,
                     "data": result,
                     "tokens_used": usage.get("total_tokens", 0),
-                    "cost_usd": float(cost),
+                    "cost_usd": cost_usd,
                     "error": None,
                 }
         except HTTPError as e:
@@ -524,9 +566,9 @@ Pour CHAQUE chaussure, l'entree contient :
 - "shoe_type": type de chaussure (baskets, chaussures de ville, sandales, bottes, mocassins, etc.)
 - "apparent_audience": public apparent si identifiable (homme, femme, enfant, unisexe), sinon null
 - "confidence_level": score de confiance de 0.0 a 1.0 sur la description visuelle
-- "verification_status": "probable" si indice visuel de marque present mais non verifie par source commerciale, sinon "non identifie". Ne jamais mettre "identifie" : la confirmation commerciale est faite plus tard par une source externe.
+- "verification_status": "probable" si indice visuel de marque present mais non verifie par source commerciale, sinon "non identifie". Ne jamais mettre "identifie" ni "confirme" : la confirmation commerciale est interdite a ce stade et sera faite plus tard par une etape independante.
 - "justification": explication du statut
-- "commercial_confirmation": toujours null (cette etape ne consulte aucune source commerciale)
+- "commercial_confirmation": toujours null. Le code force cette valeur a null de toute facon : toute confirmation inventee par le modele est ignoree.
 
 REGLES STRICTES :
 1. Ne confirme jamais une marque ou un modele sur la seule base d'une ressemblance visuelle.
@@ -551,12 +593,21 @@ class CatalogAnalyzer:
         self.total_cost_usd = float(self.checkpoint.get("total_cost_usd", 0.0))
         self.input_price = FALLBACK_INPUT_PRICE_PER_1M
         self.output_price = FALLBACK_OUTPUT_PRICE_PER_1M
+        self.effective_cap = effective_budget_cap(
+            config.max_cost_usd, config.safety_margin
+        )
+        # Tarifs réels utilisés dès qu'ils sont disponibles (public, sans clé).
+        # Uniquement sur demande explicite ou en mode --live (jamais en test hors ligne).
         if config.check_tariffs:
             self.input_price, self.output_price, note = get_pricing(
                 config.model, self.input_price, self.output_price
             )
             self.logger.info("Tarifs: %s", note)
             print(f"Tarifs: {note}")
+        self.logger.info(
+            "Plafond configure %.6f USD, marge %.0f%%, plafond operationnel %.6f USD",
+            config.max_cost_usd, config.safety_margin * 100, self.effective_cap
+        )
 
     def _setup_logger(self) -> logging.Logger:
         logger = logging.getLogger("china_deal_shoes")
@@ -602,18 +653,24 @@ class CatalogAnalyzer:
         return to_process
 
     def check_budget(self, num_images: int) -> tuple:
-        """Estimation préalable et contrôle du plafond de dépenses."""
+        """
+        Estimation préalable avec marge de sécurité.
+        Le plafond n'est PAS une garantie absolue : l'API peut facturer des
+        appels dont le coût réel n'est connu qu'après la réponse (ou différé).
+        """
         estimated = estimate_cost_usd(
             num_images, self.config.model, self.input_price, self.output_price
         )
         total = self.total_cost_usd + estimated
-        if total > self.config.max_cost_usd:
+        if total > self.effective_cap:
             return (
                 False,
                 estimated,
                 (
-                    "DEPASSEMENT DU PLAFOND : cout estime "
-                    f"{total:.6f} USD > plafond {self.config.max_cost_usd} USD."
+                    "DEPASSEMENT DU PLAFOND OPERATIONNEL : cout estime "
+                    f"{total:.6f} USD > plafond effectif {self.effective_cap:.6f} USD "
+                    f"(plafond configure {self.config.max_cost_usd:.6f} USD, "
+                    f"marge {self.config.safety_margin * 100:.0f}%)."
                 ),
             )
         return (
@@ -621,7 +678,11 @@ class CatalogAnalyzer:
             estimated,
             (
                 f"Cout estime : {total:.6f} USD "
-                f"(plafond : {self.config.max_cost_usd} USD)."
+                f"(plafond effectif : {self.effective_cap:.6f} USD ; "
+                f"configure : {self.config.max_cost_usd:.6f} USD ; "
+                f"marge : {self.config.safety_margin * 100:.0f}%). "
+                "ATTENTION : le plafond n'est pas une garantie absolue avant "
+                "facturation si le cout reel de l'API est inconnu."
             ),
         )
 
@@ -705,9 +766,8 @@ class CatalogAnalyzer:
             for i, s in enumerate(shoes_data):
                 if not isinstance(s, dict):
                     continue
-                commercial = s.get("commercial_confirmation")
-                if commercial in ("", "null", None):
-                    commercial = None
+                # SÉCURITÉ : toute valeur de commercial_confirmation renvoyée
+                # par le modèle est ignorée et forcée à None.
                 shoes.append(
                     ShoeRecord(
                         shoe_id=generate_shoe_id(image_file, page_num, i + 1),
@@ -724,17 +784,26 @@ class CatalogAnalyzer:
                         confidence_level=max(0.0, min(1.0,
                             float(s.get("confidence_level", 0.0)))),
                         verification_status=normalize_status(
-                            s.get("verification_status"), bool(commercial)
+                            s.get("verification_status")
                         ),
                         justification=str(s.get("justification", "")),
-                        commercial_confirmation=commercial,
+                        commercial_confirmation=None,
                         processed_at=utc_now(),
                     )
+                )
+            cost_retained, cost_known = conservative_call_cost(
+                self.config.model, self.input_price, self.output_price,
+                api_result.get("cost_usd"),
+            )
+            if not cost_known:
+                self.logger.warning(
+                    "Cout reel non fourni pour %s : estimation conservatrice retenue.",
+                    image_file,
                 )
             return PageResult(
                 image_file, pdf_name, page_num, shoes, True,
                 tokens_used=api_result.get("tokens_used", 0),
-                cost_estimate_usd=api_result.get("cost_usd", 0.0),
+                cost_estimate_usd=cost_retained,
             )
         except Exception as e:
             self.logger.error("Erreur parsing pour %s: %s", image_file,
@@ -758,14 +827,17 @@ class CatalogAnalyzer:
 
         results: List[PageResult] = []
         for i, entry in enumerate(images):
-            per_call_cost = estimate_cost_usd(
-                1, self.config.model, self.input_price, self.output_price
+            per_call_cost, _ = conservative_call_cost(
+                self.config.model, self.input_price, self.output_price, None
             )
-            if self.total_cost_usd + per_call_cost > self.config.max_cost_usd:
+            if (self.total_cost_usd >= self.effective_cap or
+                    self.total_cost_usd + per_call_cost > self.effective_cap):
                 stop_msg = (
-                    "ARRET AUTOMATIQUE : plafond de depenses atteint "
-                    f"({self.total_cost_usd:.6f} USD / "
-                    f"{self.config.max_cost_usd} USD)."
+                    "ARRET AUTOMATIQUE : budget disponible insuffisant "
+                    f"(cumul {self.total_cost_usd:.6f} USD + estime "
+                    f"{per_call_cost:.6f} USD > plafond effectif "
+                    f"{self.effective_cap:.6f} USD ; "
+                    f"plafond configure {self.config.max_cost_usd:.6f} USD)."
                 )
                 self.logger.warning(stop_msg)
                 print(stop_msg)
@@ -817,10 +889,7 @@ class CatalogAnalyzer:
             for s in page.get("shoes", []):
                 bbox = normalize_bbox(s.get("bbox"))
                 clues = normalize_clues(s.get("brand_clues"))
-                status = normalize_status(
-                    s.get("verification_status"),
-                    bool(s.get("commercial_confirmation")),
-                )
+                status = normalize_status(s.get("verification_status"))
                 row = {
                     "shoe_id": s.get("shoe_id", ""),
                     "image_file": page.get("image_file", ""),
@@ -839,7 +908,7 @@ class CatalogAnalyzer:
                     "confidence_level": s.get("confidence_level", 0.0),
                     "verification_status": status.value,
                     "justification": s.get("justification", ""),
-                    "commercial_confirmation": s.get("commercial_confirmation") or "",
+                    "commercial_confirmation": "",
                     "processed_at": s.get("processed_at", ""),
                 }
                 csv_rows.append(row)
@@ -890,10 +959,20 @@ class CatalogAnalyzer:
         ]
         for st, cnt in sorted(status_counts.items()):
             md_lines.append(f"| {st} | {cnt} |")
-        md_lines += ["", "## Avertissement", "",
-                     "Les champs `proposed_brand` et `proposed_model` sont des hypotheses. "
-                     "Aucune marque ni aucun modele n'est confirme sans source commerciale "
-                     "verifiable dans `commercial_confirmation`.", ""]
+        md_lines += [
+            "", "## Avertissements", "",
+            "1. Les champs `proposed_brand` et `proposed_model` sont des hypotheses. "
+            "Ce script ne produit JAMAIS le statut `identifie` et force "
+            "`commercial_confirmation` a vide : toute confirmation commerciale "
+            "doit etre realizee lors d'une etape ulterieure independante avec "
+            "source verifiable.",
+            "",
+            "2. Le plafond de depenses est un controle preventif avec marge de "
+            "securite, pas une garantie absolue : si l'API ne renvoie pas "
+            "`usage.cost`, le cout reel peut etre superieur a l'estimation et "
+            "facture apres l'appel.",
+            "",
+        ]
 
         summary_path = output_path / DEFAULT_SUMMARY_MD
         with open(summary_path, "w", encoding="utf-8") as f:
@@ -921,7 +1000,10 @@ def main() -> None:
     parser.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--max-cost", type=float, default=10.0,
-                        help="Plafond de depenses en USD")
+                        help="Plafond de depenses en USD (controle preventif, "
+                             "pas une garantie absolue avant facturation)")
+    parser.add_argument("--safety-margin", type=float, default=0.20,
+                        help="Marge de securite reservee, en fraction du plafond (0-0.95, defaut 0.20)")
     parser.add_argument("--batch-size", type=int, default=1,
                         help="Taille de lot (informatif : 1 image par appel)")
     parser.add_argument("--test", action="store_true",
@@ -959,7 +1041,8 @@ def main() -> None:
         retry_delay=args.retry_delay,
         delay_between_calls=args.delay_between_calls,
         retry_failed=args.retry_failed,
-        check_tariffs=args.check_tariffs,
+        check_tariffs=args.check_tariffs or args.live,
+        safety_margin=args.safety_margin,
     )
 
     analyzer = CatalogAnalyzer(config)
