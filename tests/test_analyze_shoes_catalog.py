@@ -256,6 +256,130 @@ class BudgetControlTests(unittest.TestCase):
         self.assertEqual(m.effective_budget_cap(10.0, 0.0), 10.0)
 
 
+class DryRunIsolationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.images_dir, self.out_dir = make_synthetic_dataset(
+            Path(self.tmp.name), 5
+        )
+        self.analyzer = None
+
+    def tearDown(self):
+        if self.analyzer:
+            self.analyzer.close()
+        self.tmp.cleanup()
+
+    def test_dry_run_never_touches_real_checkpoint_or_exports(self):
+        """Un dry-run n'écrit jamais dans le checkpoint ni les exports réels."""
+        self.analyzer = m.CatalogAnalyzer(
+            make_config(self.images_dir, self.out_dir,
+                        dry_run=True, test_mode=True, test_limit=5)
+        )
+        self.analyzer.run(None)
+
+        out = self.out_dir
+        self.assertTrue((out / "checkpoint_dry_run.json").exists())
+        self.assertFalse((out / "checkpoint.json").exists(),
+                         "le checkpoint reel ne doit pas etre cree par un dry-run")
+        self.assertTrue((out / "identifications_dry_run.json").exists())
+        self.assertFalse((out / "identifications.json").exists(),
+                         "les exports reels ne doivent pas etre crees par un dry-run")
+        self.assertFalse((out / "rapport_global.md").exists())
+
+        with open(out / "identifications_dry_run.json", encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertTrue(data["dry_run"])
+        self.assertIn("SIMULATION", data["result_type"])
+        self.assertEqual(data["total_images_processed"], 5)
+        summary = (out / "rapport_global_dry_run.md").read_text(encoding="utf-8")
+        self.assertIn("SIMULATION (DRY-RUN)", summary)
+        self.assertIn("Aucune image n'a ete analysee", summary)
+
+    def test_real_analysis_can_start_from_beginning_after_dry_run(self):
+        """Après un dry-run de 5 pages, une analyse réelle reprend depuis le début."""
+        self.analyzer = m.CatalogAnalyzer(
+            make_config(self.images_dir, self.out_dir,
+                        dry_run=True, test_mode=True, test_limit=5)
+        )
+        self.analyzer.run(None)
+        dry_cp_before = (self.out_dir / "checkpoint_dry_run.json").read_bytes()
+        self.analyzer.close()
+        self.analyzer = None
+
+        orig_api = m.call_openrouter_api
+        fake = FakeApi(responses=json.dumps({"shoes": []}), cost_usd=0.0004)
+        m.call_openrouter_api = fake
+        try:
+            real = m.CatalogAnalyzer(
+                make_config(self.images_dir, self.out_dir,
+                            dry_run=False, test_mode=True, test_limit=5)
+            )
+            self.analyzer = real
+            self.assertEqual(len(real.get_images_to_process()), 5,
+                             "les 5 pages doivent rester a traiter en mode reel")
+            real.run("fake-key-never-sent")
+            self.assertEqual(fake.calls, 5)
+            with open(self.out_dir / "checkpoint.json", encoding="utf-8") as f:
+                real_cp = json.load(f)
+            self.assertEqual(len(real_cp["processed_images"]), 5)
+            self.assertEqual(
+                (self.out_dir / "checkpoint_dry_run.json").read_bytes(),
+                dry_cp_before,
+                "le checkpoint dry-run ne doit pas etre modifie par une analyse reelle",
+            )
+            with open(self.out_dir / "identifications.json", encoding="utf-8") as f:
+                real_json = json.load(f)
+            self.assertFalse(real_json["dry_run"])
+            self.assertEqual(real_json["result_type"], "ANALYSE REELLE")
+        finally:
+            m.call_openrouter_api = orig_api
+
+
+class ParseFailureBillingTests(unittest.TestCase):
+    def setUp(self):
+        self._orig_api = m.call_openrouter_api
+        self.tmp = tempfile.TemporaryDirectory()
+        self.images_dir, self.out_dir = make_synthetic_dataset(
+            Path(self.tmp.name), 3
+        )
+        self.analyzer = None
+
+    def tearDown(self):
+        m.call_openrouter_api = self._orig_api
+        if self.analyzer:
+            self.analyzer.close()
+        self.tmp.cleanup()
+
+    def test_billable_api_call_counted_even_when_parsing_fails(self):
+        """Un appel API réussi mais au JSON invalide reste comptabilisé."""
+        m.call_openrouter_api = FakeApi(responses="{json invalide", cost_usd=0.0004)
+        self.analyzer = m.CatalogAnalyzer(
+            make_config(self.images_dir, self.out_dir, dry_run=False)
+        )
+        entry = m.read_index(str(self.images_dir))[0]
+        result = self.analyzer.process_image(entry, "fake-key-never-sent")
+
+        self.assertFalse(result.api_success)
+        self.assertIn("Erreur parsing", result.error_message)
+        self.assertEqual(result.cost_estimate_usd, 0.0004)
+        self.assertEqual(result.tokens_used, 1000)
+
+    def test_failed_parses_still_update_cumulative_cost_and_stop_at_cap(self):
+        """Le cumul inclut les échecs de parsing et déclenche l'arrêt au plafond."""
+        m.call_openrouter_api = FakeApi(responses="NOT_JSON", cost_usd=0.0004)
+        self.analyzer = m.CatalogAnalyzer(
+            make_config(self.images_dir, self.out_dir,
+                        dry_run=False, max_cost_usd=0.001, safety_margin=0.0)
+        )
+        self.analyzer.run("fake-key-never-sent")
+        self.assertEqual(self.analyzer.total_cost_usd, 0.0008)
+        with open(self.out_dir / "checkpoint.json", encoding="utf-8") as f:
+            cp = json.load(f)
+        self.assertEqual(cp["total_cost_usd"], 0.0008)
+        self.assertEqual(len(cp["failed_images"]), 2)
+        self.assertEqual(len(cp["processed_images"]), 0)
+
+
 class StaticSafetyTests(unittest.TestCase):
     def test_no_secret_in_source(self):
         src = SCRIPT.read_text(encoding="utf-8")

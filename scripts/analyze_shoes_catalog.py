@@ -24,6 +24,10 @@ une estimation conservatrice et une marge de sécurité, puis met à jour le
 coût cumulé après chaque réponse ; il s'arrête dès que le plafond effectif
 est atteint, mais ne peut pas empêcher une facturation postérieure inconnue.
 
+ISOLATION DRY-RUN : le mode simulation utilise un checkpoint et des exports
+dédiés (`checkpoint_dry_run.json`, `*_dry_run.*`). Il ne modifie jamais le
+checkpoint ni les résultats d'une future analyse réelle.
+
 CONFIRMATION COMMERCIALE : ce script ne confirme JAMAIS une marque ou un
 modèle. Les champs `proposed_brand` / `proposed_model` sont des hypothèses,
 `toute` valeur de `commercial_confirmation` renvoyée par l'API est ignorée et
@@ -62,10 +66,16 @@ DEFAULT_OUTPUT_DIR = (
 )
 DEFAULT_INDEX_FILE = "index.txt"
 DEFAULT_CHECKPOINT_FILE = "checkpoint.json"
+DEFAULT_DRY_RUN_CHECKPOINT_FILE = "checkpoint_dry_run.json"
 DEFAULT_RESULTS_CSV = "identifications.csv"
 DEFAULT_RESULTS_JSON = "identifications.json"
 DEFAULT_SUMMARY_MD = "rapport_global.md"
 DEFAULT_ERRORS_LOG = "errors.log"
+# Fichiers dédiés aux simulations : un dry-run ne touche jamais les fichiers réels.
+DRY_RUN_RESULTS_CSV = "identifications_dry_run.csv"
+DRY_RUN_RESULTS_JSON = "identifications_dry_run.json"
+DRY_RUN_SUMMARY_MD = "rapport_global_dry_run.md"
+DRY_RUN_ERRORS_LOG = "errors_dry_run.log"
 
 OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
@@ -308,9 +318,9 @@ def normalize_clues(raw: object) -> List[str]:
     return []
 
 
-def load_checkpoint(output_dir: str) -> dict:
-    """Charge le checkpoint existant ou en crée un nouveau."""
-    cp_path = Path(output_dir) / DEFAULT_CHECKPOINT_FILE
+def load_checkpoint(output_dir: str, filename: str = DEFAULT_CHECKPOINT_FILE) -> dict:
+    """Charge le checkpoint demandé ou en crée un nouveau."""
+    cp_path = Path(output_dir) / filename
     if cp_path.exists():
         with open(cp_path, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -335,12 +345,13 @@ def load_checkpoint(output_dir: str) -> dict:
     }
 
 
-def save_checkpoint(output_dir: str, checkpoint: dict) -> None:
+def save_checkpoint(output_dir: str, checkpoint: dict,
+                    filename: str = DEFAULT_CHECKPOINT_FILE) -> None:
     """Sauvegarde atomique du checkpoint pour éviter toute corruption."""
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
-    cp_path = output_path / DEFAULT_CHECKPOINT_FILE
-    tmp_path = output_path / (DEFAULT_CHECKPOINT_FILE + ".tmp")
+    cp_path = output_path / filename
+    tmp_path = output_path / (filename + ".tmp")
     checkpoint["last_updated"] = utc_now()
     with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(checkpoint, f, ensure_ascii=False, indent=2)
@@ -587,8 +598,12 @@ Aucun texte autour du JSON, aucun bloc markdown.
 class CatalogAnalyzer:
     def __init__(self, config: AnalysisConfig):
         self.config = config
+        self.checkpoint_file = (
+            DEFAULT_DRY_RUN_CHECKPOINT_FILE if config.dry_run
+            else DEFAULT_CHECKPOINT_FILE
+        )
         self.logger = self._setup_logger()
-        self.checkpoint = load_checkpoint(config.output_dir)
+        self.checkpoint = load_checkpoint(config.output_dir, self.checkpoint_file)
         self.results: List[PageResult] = []
         self.total_cost_usd = float(self.checkpoint.get("total_cost_usd", 0.0))
         self.input_price = FALLBACK_INPUT_PRICE_PER_1M
@@ -612,7 +627,9 @@ class CatalogAnalyzer:
     def _setup_logger(self) -> logging.Logger:
         logger = logging.getLogger("china_deal_shoes")
         logger.setLevel(logging.INFO)
-        log_path = Path(self.config.output_dir) / DEFAULT_ERRORS_LOG
+        log_path = Path(self.config.output_dir) / (
+            DRY_RUN_ERRORS_LOG if self.config.dry_run else DEFAULT_ERRORS_LOG
+        )
         log_path.parent.mkdir(parents=True, exist_ok=True)
         if not any(isinstance(h, logging.FileHandler) and
                    h.baseFilename == str(log_path.resolve())
@@ -745,6 +762,19 @@ class CatalogAnalyzer:
             return PageResult(image_file, pdf_name, page_num, [], False,
                               api_result["error"])
 
+        # L'appel API a réussi : son coût est facturable même si le parsing
+        # de la réponse échoue ensuite. On le calcule donc AVANT tout parsing.
+        cost_retained, cost_known = conservative_call_cost(
+            self.config.model, self.input_price, self.output_price,
+            api_result.get("cost_usd"),
+        )
+        tokens_used = api_result.get("tokens_used", 0)
+        if not cost_known:
+            self.logger.warning(
+                "Cout reel non fourni pour %s : estimation conservatrice retenue.",
+                image_file,
+            )
+
         try:
             content = api_result["data"]["choices"][0]["message"]["content"]
             parsed = json.loads(content)
@@ -791,25 +821,20 @@ class CatalogAnalyzer:
                         processed_at=utc_now(),
                     )
                 )
-            cost_retained, cost_known = conservative_call_cost(
-                self.config.model, self.input_price, self.output_price,
-                api_result.get("cost_usd"),
-            )
-            if not cost_known:
-                self.logger.warning(
-                    "Cout reel non fourni pour %s : estimation conservatrice retenue.",
-                    image_file,
-                )
             return PageResult(
                 image_file, pdf_name, page_num, shoes, True,
-                tokens_used=api_result.get("tokens_used", 0),
+                tokens_used=tokens_used,
                 cost_estimate_usd=cost_retained,
             )
         except Exception as e:
             self.logger.error("Erreur parsing pour %s: %s", image_file,
                               sanitize_error(str(e)))
-            return PageResult(image_file, pdf_name, page_num, [], False,
-                              f"Erreur parsing reponse: {sanitize_error(str(e))}")
+            return PageResult(
+                image_file, pdf_name, page_num, [], False,
+                f"Erreur parsing reponse: {sanitize_error(str(e))}",
+                tokens_used=tokens_used,
+                cost_estimate_usd=cost_retained,
+            )
 
     def run(self, api_key: Optional[str] = None) -> dict:
         """Exécute l'analyse avec contrôle strict du plafond avant chaque appel."""
@@ -851,23 +876,27 @@ class CatalogAnalyzer:
             results.append(result)
             key = image_key(result.image_file, result.page_number)
 
+            # Coût facturable : comptabilisé pour TOUT appel API réussi,
+            # y compris lorsque le parsing de la réponse a échoué.
+            self.total_cost_usd += result.cost_estimate_usd or 0.0
+            self.checkpoint["total_cost_usd"] = round(self.total_cost_usd, 6)
+
             if result.api_success:
                 if key not in self.checkpoint["processed_images"]:
                     self.checkpoint["processed_images"].append(key)
                 if key in self.checkpoint["failed_images"]:
                     self.checkpoint["failed_images"].remove(key)
                 self.checkpoint["results"][key] = page_result_to_dict(result)
-                self.total_cost_usd += result.cost_estimate_usd or 0.0
-                self.checkpoint["total_cost_usd"] = round(self.total_cost_usd, 6)
-                save_checkpoint(self.config.output_dir, self.checkpoint)
+                save_checkpoint(self.config.output_dir, self.checkpoint, self.checkpoint_file)
                 self.logger.info("Succes: %s - %d chaussure(s)",
                                  result.image_file, len(result.shoes))
             else:
                 if key not in self.checkpoint["failed_images"]:
                     self.checkpoint["failed_images"].append(key)
-                save_checkpoint(self.config.output_dir, self.checkpoint)
-                self.logger.error("Echec: %s - %s",
-                                  result.image_file, result.error_message)
+                save_checkpoint(self.config.output_dir, self.checkpoint, self.checkpoint_file)
+                self.logger.error("Echec: %s - %s (cout comptabilise: %.6f USD)",
+                                  result.image_file, result.error_message,
+                                  result.cost_estimate_usd or 0.0)
 
             if self.config.delay_between_calls > 0 and i + 1 < len(images):
                 time.sleep(self.config.delay_between_calls)
@@ -914,17 +943,23 @@ class CatalogAnalyzer:
                 csv_rows.append(row)
                 json_results.append(row)
 
-        csv_path = output_path / DEFAULT_RESULTS_CSV
+        csv_name = DRY_RUN_RESULTS_CSV if self.config.dry_run else DEFAULT_RESULTS_CSV
+        json_name = DRY_RUN_RESULTS_JSON if self.config.dry_run else DEFAULT_RESULTS_JSON
+        summary_name = DRY_RUN_SUMMARY_MD if self.config.dry_run else DEFAULT_SUMMARY_MD
+
+        csv_path = output_path / csv_name
         with open(csv_path, "w", encoding="utf-8", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=CSV_FIELDS)
             writer.writeheader()
             writer.writerows(csv_rows)
 
-        json_path = output_path / DEFAULT_RESULTS_JSON
+        json_path = output_path / json_name
         with open(json_path, "w", encoding="utf-8") as f:
             json.dump(
                 {
                     "generated_at": utc_now(),
+                    "result_type": "SIMULATION (dry-run, aucune analyse reelle)"
+                    if self.config.dry_run else "ANALYSE REELLE",
                     "model": self.config.model,
                     "dry_run": self.config.dry_run,
                     "total_images_processed": len(self.checkpoint["processed_images"]),
@@ -941,8 +976,18 @@ class CatalogAnalyzer:
             st = s["verification_status"]
             status_counts[st] = status_counts.get(st, 0) + 1
 
+        title = (
+            "# SIMULATION (DRY-RUN) - Rapport d'Analyse Visuelle - CHINA DEAL"
+            if self.config.dry_run
+            else "# Rapport d'Analyse Visuelle - Catalogue Chaussures CHINA DEAL"
+        )
         md_lines = [
-            "# Rapport d'Analyse Visuelle - Catalogue Chaussures CHINA DEAL",
+            title,
+            "",
+            "**ATTENTION : RESULTAT SIMULE. Aucune image n'a ete analysee, "
+            "aucun appel API n'a ete effectue, aucun resultat n'est exporte "
+            "dans les fichiers d'analyse reelle.**" if self.config.dry_run
+            else "Resultats d'analyse reelle.",
             "",
             f"Genere le : {utc_now()}",
             f"Modele utilise : {self.config.model}",
@@ -974,7 +1019,7 @@ class CatalogAnalyzer:
             "",
         ]
 
-        summary_path = output_path / DEFAULT_SUMMARY_MD
+        summary_path = output_path / summary_name
         with open(summary_path, "w", encoding="utf-8") as f:
             f.write("\n".join(md_lines))
 
