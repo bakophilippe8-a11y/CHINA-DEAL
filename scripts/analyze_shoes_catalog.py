@@ -1,0 +1,985 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Script d'analyse visuelle du catalogue chaussures CHINA DEAL.
+
+Prépare l'envoi d'images JPG à OpenRouter (modèle vision) via une API
+compatible OpenAI. Aucune image n'est rendue publique : l'encodage base64
+est effectué en mémoire uniquement.
+
+RESTRICTIONS :
+- Par défaut, le script tourne en mode --dry-run : aucun appel réseau.
+- L'envoi réel exige --live ET la variable d'environnement OPENROUTER_API_KEY.
+- Aucun fichier du site CHINA DEAL n'est modifié.
+- Aucune donnée Supabase n'est modifiée.
+- Aucune image originale n'est supprimée ni modifiée.
+- Aucune clé secrète n'est affichée ni demandée.
+
+DÉPENDANCES : aucune installation requise (bibliothèque standard Python).
+"""
+
+import argparse
+import base64
+import csv
+import hashlib
+import json
+import logging
+import os
+import re
+import sys
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from enum import Enum
+from pathlib import Path
+from typing import Dict, List, Optional
+from urllib.error import HTTPError, URLError
+from urllib import request as urllib_request
+
+# ---------------------------------------------------------------------------
+# Configuration par défaut
+# ---------------------------------------------------------------------------
+
+DEFAULT_IMAGES_DIR = (
+    r"C:\Users\David BAKO\OneDrive\Documents\Projet par défaut"
+    r"\CHINA_DEAL_images_extracted"
+)
+DEFAULT_OUTPUT_DIR = (
+    r"C:\Users\David BAKO\OneDrive\Documents\Projet par défaut"
+    r"\reports\shoe-catalog-analysis"
+)
+DEFAULT_INDEX_FILE = "index.txt"
+DEFAULT_CHECKPOINT_FILE = "checkpoint.json"
+DEFAULT_RESULTS_CSV = "identifications.csv"
+DEFAULT_RESULTS_JSON = "identifications.json"
+DEFAULT_SUMMARY_MD = "rapport_global.md"
+DEFAULT_ERRORS_LOG = "errors.log"
+
+OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
+DEFAULT_MODEL = "google/gemini-2.5-flash"
+
+# Estimations par image (vision) et par réponse texte.
+# Ces tarifs sont indicatifs : utiliser --check-tariffs avant un traitement payant.
+ESTIMATED_TOKENS_PER_IMAGE = 1500
+ESTIMATED_TOKENS_PER_RESPONSE = 500
+FALLBACK_INPUT_PRICE_PER_1M = 0.075
+FALLBACK_OUTPUT_PRICE_PER_1M = 0.30
+
+MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 Mo par image
+REQUEST_TIMEOUT_SECONDS = 90
+
+CSV_FIELDS = [
+    "shoe_id",
+    "image_file",
+    "source_pdf",
+    "page_number",
+    "bbox_x_min",
+    "bbox_y_min",
+    "bbox_x_max",
+    "bbox_y_max",
+    "visual_observation",
+    "brand_clues",
+    "proposed_brand",
+    "proposed_model",
+    "shoe_type",
+    "apparent_audience",
+    "confidence_level",
+    "verification_status",
+    "justification",
+    "commercial_confirmation",
+    "processed_at",
+]
+
+PDF_LINE_RE = re.compile(r"^(?P<pdf>.+):\s+\d+\s+pages$", re.IGNORECASE)
+IMAGE_LINE_RE = re.compile(
+    r"(?P<file>.+?\.jpg)\s*\(from\s+(?P<pdf>.+?),\s*page\s+(?P<page>\d+)\)",
+    re.IGNORECASE,
+)
+BEARER_RE = re.compile(r"(Bearer\s+)[A-Za-z0-9._\-]+", re.IGNORECASE)
+
+
+# ---------------------------------------------------------------------------
+# Modèles de données
+# ---------------------------------------------------------------------------
+
+class ShoeStatus(Enum):
+    IDENTIFIED = "identifié"
+    PROBABLE = "probable"
+    NOT_IDENTIFIED = "non identifié"
+
+
+STATUS_ALIASES = {
+    "identifie": ShoeStatus.IDENTIFIED,
+    "identifié": ShoeStatus.IDENTIFIED,
+    "identified": ShoeStatus.IDENTIFIED,
+    "confirme": ShoeStatus.IDENTIFIED,
+    "confirmé": ShoeStatus.IDENTIFIED,
+    "probable": ShoeStatus.PROBABLE,
+    "hypothese": ShoeStatus.PROBABLE,
+    "hypothèse": ShoeStatus.PROBABLE,
+    "non identifie": ShoeStatus.NOT_IDENTIFIED,
+    "non identifié": ShoeStatus.NOT_IDENTIFIED,
+    "non_identifie": ShoeStatus.NOT_IDENTIFIED,
+    "unidentified": ShoeStatus.NOT_IDENTIFIED,
+    "inconnu": ShoeStatus.NOT_IDENTIFIED,
+}
+
+
+@dataclass
+class ShoeRecord:
+    """Fiche d'une chaussure détectée sur une page de catalogue."""
+
+    shoe_id: str
+    image_file: str
+    source_pdf: str
+    page_number: int
+    bbox: List[float]  # [x_min, y_min, x_max, y_max] normalisé 0-1
+    visual_observation: str  # observations brutes du modèle
+    brand_clues: List[str]  # indices visuels de marque
+    proposed_brand: Optional[str]  # hypothèse, jamais confirmation commerciale
+    proposed_model: Optional[str]
+    shoe_type: str
+    apparent_audience: Optional[str]
+    confidence_level: float  # 0.0 à 1.0 (qualité de la description)
+    verification_status: ShoeStatus
+    justification: str
+    commercial_confirmation: Optional[str] = None  # source commerciale vérifiable
+    processed_at: str = ""
+
+
+@dataclass
+class PageResult:
+    """Résultat d'analyse pour une seule image (une page de catalogue)."""
+
+    image_file: str
+    source_pdf: str
+    page_number: int
+    shoes: List[ShoeRecord]
+    api_success: bool
+    error_message: Optional[str] = None
+    tokens_used: Optional[int] = None
+    cost_estimate_usd: Optional[float] = None
+
+
+@dataclass
+class AnalysisConfig:
+    images_dir: str
+    output_dir: str
+    index_file: str
+    model: str
+    max_cost_usd: float
+    batch_size: int
+    test_mode: bool
+    test_limit: int
+    dry_run: bool
+    max_retries: int = 3
+    retry_delay: float = 2.0
+    delay_between_calls: float = 0.5
+    retry_failed: bool = False
+    check_tariffs: bool = False
+    estimated_cost_usd: float = 0.0
+    total_images: int = 0
+    start_time: str = ""
+
+
+# ---------------------------------------------------------------------------
+# Utilitaires
+# ---------------------------------------------------------------------------
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def sanitize_error(message: str, max_len: int = 500) -> str:
+    """Évite qu'un texte d'erreur ne contienne un jeton Bearer ou devienne énorme."""
+    cleaned = BEARER_RE.sub(r"\1[REDACTED]", str(message))
+    return cleaned[:max_len]
+
+
+def generate_shoe_id(image_file: str, page_number: int, shoe_index: int) -> str:
+    """Génère un identifiant unique et déterministe pour une chaussure."""
+    base = f"{image_file}_p{page_number}_s{shoe_index}"
+    return "shoe_" + hashlib.sha1(base.encode("utf-8")).hexdigest()[:12]
+
+
+def image_key(image_file: str, page_number: int) -> str:
+    return f"{image_file}_p{page_number}"
+
+
+def page_result_to_dict(result: PageResult) -> dict:
+    """Sérialise un PageResult en JSON-safe (Enum -> chaîne)."""
+    return {
+        "image_file": result.image_file,
+        "source_pdf": result.source_pdf,
+        "page_number": result.page_number,
+        "api_success": result.api_success,
+        "error_message": result.error_message,
+        "tokens_used": result.tokens_used,
+        "cost_estimate_usd": result.cost_estimate_usd,
+        "shoes": [
+            {
+                "shoe_id": s.shoe_id,
+                "image_file": s.image_file,
+                "source_pdf": s.source_pdf,
+                "page_number": s.page_number,
+                "bbox": s.bbox,
+                "visual_observation": s.visual_observation,
+                "brand_clues": s.brand_clues,
+                "proposed_brand": s.proposed_brand,
+                "proposed_model": s.proposed_model,
+                "shoe_type": s.shoe_type,
+                "apparent_audience": s.apparent_audience,
+                "confidence_level": s.confidence_level,
+                "verification_status": s.verification_status.value,
+                "justification": s.justification,
+                "commercial_confirmation": s.commercial_confirmation,
+                "processed_at": s.processed_at,
+            }
+            for s in result.shoes
+        ],
+    }
+
+
+def normalize_bbox(raw: object, image_width: Optional[int] = None,
+                   image_height: Optional[int] = None) -> List[float]:
+    """
+    Valide et normalise une bbox [x_min, y_min, x_max, y_max] entre 0 et 1.
+    Accepte les valeurs 0-1, 0-100 (pourcent) ou pixels si dimensions fournies.
+    En cas de valeur invalide, retourne la page entière [0, 0, 1, 1].
+    """
+    if not isinstance(raw, (list, tuple)) or len(raw) != 4:
+        return [0.0, 0.0, 1.0, 1.0]
+    try:
+        vals = [float(v) for v in raw]
+    except (TypeError, ValueError):
+        return [0.0, 0.0, 1.0, 1.0]
+
+    if image_width and image_height and max(vals) > 2.0 and min(vals) >= 0.0:
+        divisor_x = float(image_width)
+        divisor_y = float(image_height)
+        vals = [vals[0] / divisor_x, vals[1] / divisor_y,
+                vals[2] / divisor_x, vals[3] / divisor_y]
+    elif max(vals) > 1.0 and max(vals) <= 100.0 and min(vals) >= 0.0:
+        vals = [v / 100.0 for v in vals]
+
+    vals = [min(1.0, max(0.0, v)) for v in vals]
+    if vals[2] <= vals[0] or vals[3] <= vals[1]:
+        return [0.0, 0.0, 1.0, 1.0]
+    return [round(v, 4) for v in vals]
+
+
+def normalize_status(raw: object, has_commercial_confirmation: bool) -> ShoeStatus:
+    """
+    Traduit le statut renvoyé par le modèle.
+    RÈGLE STRICTE : « identifié » n'est autorisé que si une source commerciale
+    vérifiable est présente. Sans cette source, le modèle ne produit que des
+    hypothèses (« probable » ou « non identifié »).
+    """
+    text = str(raw or "").strip().lower().replace("-", " ").replace("_", " ")
+    status = STATUS_ALIASES.get(text, ShoeStatus.NOT_IDENTIFIED)
+    if status == ShoeStatus.IDENTIFIED and not has_commercial_confirmation:
+        return ShoeStatus.PROBABLE
+    return status
+
+
+def normalize_clues(raw: object) -> List[str]:
+    if isinstance(raw, list):
+        return [str(x).strip() for x in raw
+                if x is not None and str(x).strip()]
+    if isinstance(raw, str) and raw.strip():
+        return [raw.strip()]
+    return []
+
+
+def load_checkpoint(output_dir: str) -> dict:
+    """Charge le checkpoint existant ou en crée un nouveau."""
+    cp_path = Path(output_dir) / DEFAULT_CHECKPOINT_FILE
+    if cp_path.exists():
+        with open(cp_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        for key in ("processed_images", "failed_images", "results",
+                    "total_cost_usd"):
+            data.setdefault(key, [] if key != "total_cost_usd" else 0.0)
+        if isinstance(data["results"], list):
+            # Migration: liste -> dict indexé par clé d'image
+            migrated = {}
+            for item in data["results"]:
+                if isinstance(item, dict) and "image_file" in item:
+                    k = image_key(item["image_file"], item.get("page_number", 0))
+                    migrated[k] = item
+            data["results"] = migrated
+        return data
+    return {
+        "processed_images": [],
+        "failed_images": [],
+        "results": {},
+        "total_cost_usd": 0.0,
+        "last_updated": "",
+    }
+
+
+def save_checkpoint(output_dir: str, checkpoint: dict) -> None:
+    """Sauvegarde atomique du checkpoint pour éviter toute corruption."""
+    output_path = Path(output_dir)
+    output_path.mkdir(parents=True, exist_ok=True)
+    cp_path = output_path / DEFAULT_CHECKPOINT_FILE
+    tmp_path = output_path / (DEFAULT_CHECKPOINT_FILE + ".tmp")
+    checkpoint["last_updated"] = utc_now()
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(checkpoint, f, ensure_ascii=False, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp_path, cp_path)
+
+
+def read_index(images_dir: str) -> List[dict]:
+    """
+    Lit index.txt et retourne la liste des images avec PDF d'origine
+    et numéro de page.
+    """
+    index_path = Path(images_dir) / DEFAULT_INDEX_FILE
+    entries: List[dict] = []
+    if not index_path.exists():
+        return entries
+
+    current_pdf: Optional[str] = None
+    with open(index_path, "r", encoding="utf-8") as f:
+        for raw_line in f:
+            line = raw_line.strip()
+            if not line:
+                continue
+            pdf_match = PDF_LINE_RE.match(line)
+            if pdf_match:
+                current_pdf = pdf_match.group("pdf").strip()
+                continue
+            img_match = IMAGE_LINE_RE.search(line)
+            if img_match:
+                pdf_from_line = img_match.group("pdf").strip()
+                try:
+                    page_num = int(img_match.group("page"))
+                except ValueError:
+                    page_num = 0
+                entries.append(
+                    {
+                        "image_file": img_match.group("file").strip(),
+                        "source_pdf": pdf_from_line or current_pdf or "inconnu",
+                        "page_number": page_num,
+                    }
+                )
+    return entries
+
+
+def encode_image_base64(image_path: Path) -> str:
+    """Encode un fichier JPG en base64 (en mémoire uniquement)."""
+    if image_path.stat().st_size > MAX_IMAGE_BYTES:
+        raise ValueError(f"Image trop volumineuse (> {MAX_IMAGE_BYTES} octets)")
+    with open(image_path, "rb") as f:
+        return base64.b64encode(f.read()).decode("utf-8")
+
+
+def build_api_messages(image_base64: str, prompt: str) -> list:
+    """Construit les messages pour l'API OpenRouter compatible OpenAI."""
+    return [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": prompt},
+                {
+                    "type": "image_url",
+                    "image_url": {
+                        "url": f"data:image/jpeg;base64,{image_base64}"
+                    },
+                },
+            ],
+        }
+    ]
+
+
+def get_pricing(model: str, input_price: float, output_price: float) -> tuple:
+    """
+    Tente de récupérer les tarifs réels depuis l'endpoint PUBLIC
+    https://openrouter.ai/api/v1/models (aucune clé requise).
+    En cas d'échec, retourne les tarifs de repli et un avertissement.
+    """
+    try:
+        req = urllib_request.Request(
+            OPENROUTER_MODELS_URL, headers={"Accept": "application/json"}
+        )
+        with urllib_request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        for item in data.get("data", []):
+            if item.get("id") == model:
+                pricing = item.get("pricing", {})
+                p_in = float(pricing.get("prompt", input_price))
+                p_out = float(pricing.get("completion", output_price))
+                return p_in, p_out, "tarifs OpenRouter verifies"
+    except Exception:
+        pass
+    return input_price, output_price, "tarifs indicatifs (verification impossible)"
+
+
+def estimate_cost_usd(num_images: int, model: str = DEFAULT_MODEL,
+                      input_price_per_1m: float = FALLBACK_INPUT_PRICE_PER_1M,
+                      output_price_per_1m: float = FALLBACK_OUTPUT_PRICE_PER_1M) -> float:
+    """Estime le coût en USD à partir des tarifs fournis."""
+    input_tokens = num_images * ESTIMATED_TOKENS_PER_IMAGE
+    output_tokens = num_images * ESTIMATED_TOKENS_PER_RESPONSE
+    cost = (input_tokens / 1_000_000) * input_price_per_1m + (
+        output_tokens / 1_000_000
+    ) * output_price_per_1m
+    return round(cost, 6)
+
+
+def call_openrouter_api(
+    api_key: str, model: str, messages: list, max_tokens: int = 4000,
+    max_retries: int = 3, retry_delay: float = 2.0,
+) -> dict:
+    """
+    Appelle l'API OpenRouter avec retries et backoff exponentiel.
+    Un jeton Bearer n'est jamais journalisé ni renvoyé dans les erreurs.
+    """
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://github.com/bakophilippe8-a11y/CHINA-DEAL",
+        "X-Title": "CHINA DEAL Shoe Catalog Analysis",
+    }
+    payload = {
+        "model": model,
+        "messages": messages,
+        "max_tokens": max_tokens,
+        "temperature": 0.1,
+        "response_format": {"type": "json_object"},
+    }
+    data = json.dumps(payload).encode("utf-8")
+
+    last_error = ""
+    for attempt in range(max_retries + 1):
+        req = urllib_request.Request(
+            OPENROUTER_API_URL, data=data, headers=headers, method="POST"
+        )
+        try:
+            with urllib_request.urlopen(req, timeout=REQUEST_TIMEOUT_SECONDS) as resp:
+                result = json.loads(resp.read().decode("utf-8"))
+                usage = result.get("usage", {})
+                cost = usage.get("cost")
+                if cost is None:
+                    cost = estimate_cost_usd(1, model)
+                return {
+                    "success": True,
+                    "data": result,
+                    "tokens_used": usage.get("total_tokens", 0),
+                    "cost_usd": float(cost),
+                    "error": None,
+                }
+        except HTTPError as e:
+            last_error = sanitize_error(
+                f"HTTP {e.code}: {e.read().decode('utf-8', errors='ignore')}"
+            )
+            retryable = e.code in (408, 429, 500, 502, 503, 504)
+            if not retryable or attempt >= max_retries:
+                break
+            retry_after = e.headers.get("Retry-After")
+            wait = float(retry_after) if retry_after and retry_after.isdigit() else (
+                retry_delay * (2 ** attempt)
+            )
+            time.sleep(min(wait, 60.0))
+        except (URLError, TimeoutError) as e:
+            last_error = sanitize_error(str(e))
+            if attempt >= max_retries:
+                break
+            time.sleep(min(retry_delay * (2 ** attempt), 60.0))
+        except Exception as e:
+            last_error = sanitize_error(str(e))
+            break
+
+    return {
+        "success": False,
+        "data": None,
+        "tokens_used": 0,
+        "cost_usd": 0.0,
+        "error": last_error,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Prompt du modèle de vision
+# ---------------------------------------------------------------------------
+
+VISION_PROMPT = """Tu es un expert en identification de chaussures pour le catalogue CHINA DEAL (importation Chine -> Burkina Faso).
+
+Tache : analyse l'image fournie (une page de catalogue fournisseur) et identifie TOUTES les chaussures presentes.
+
+Retourne UNIQUEMENT un objet JSON valide de la forme :
+{"shoes": [ ... une entree par chaussure detectee ... ]}
+
+Pour CHAQUE chaussure, l'entree contient :
+- "shoe_index": numero de la chaussure sur la page (1, 2, 3...)
+- "bbox": [x_min, y_min, x_max, y_max] en coordonnees normalisees entre 0 et 1
+- "visual_observation": description detaillee et objective de ce que tu vois (forme, couleur, materiau, semelle, talon, lacets, etc.)
+- "brand_clues": liste des indices de marque visibles (logo, texte, nom grave, etiquette). Peut etre vide.
+- "proposed_brand": marque proposee UNIQUEMENT si un indice visuel clair est lisible, sinon null
+- "proposed_model": modele propose UNIQUEMENT si un indice visuel clair est lisible, sinon null
+- "shoe_type": type de chaussure (baskets, chaussures de ville, sandales, bottes, mocassins, etc.)
+- "apparent_audience": public apparent si identifiable (homme, femme, enfant, unisexe), sinon null
+- "confidence_level": score de confiance de 0.0 a 1.0 sur la description visuelle
+- "verification_status": "probable" si indice visuel de marque present mais non verifie par source commerciale, sinon "non identifie". Ne jamais mettre "identifie" : la confirmation commerciale est faite plus tard par une source externe.
+- "justification": explication du statut
+- "commercial_confirmation": toujours null (cette etape ne consulte aucune source commerciale)
+
+REGLES STRICTES :
+1. Ne confirme jamais une marque ou un modele sur la seule base d'une ressemblance visuelle.
+2. Si aucun logo ni texte de marque n'est lisible : proposed_brand et proposed_model doivent etre null, verification_status = "non identifie".
+3. Separe strictement observations visuelles (visual_observation), hypotheses (proposed_brand, proposed_model, brand_clues) et confirmation commerciale (toujours null ici).
+4. Une page peut contenir zero, une ou plusieurs chaussures. Cree une entree distincte pour chacune.
+
+Aucun texte autour du JSON, aucun bloc markdown.
+"""
+
+
+# ---------------------------------------------------------------------------
+# Analyseur principal
+# ---------------------------------------------------------------------------
+
+class CatalogAnalyzer:
+    def __init__(self, config: AnalysisConfig):
+        self.config = config
+        self.logger = self._setup_logger()
+        self.checkpoint = load_checkpoint(config.output_dir)
+        self.results: List[PageResult] = []
+        self.total_cost_usd = float(self.checkpoint.get("total_cost_usd", 0.0))
+        self.input_price = FALLBACK_INPUT_PRICE_PER_1M
+        self.output_price = FALLBACK_OUTPUT_PRICE_PER_1M
+        if config.check_tariffs:
+            self.input_price, self.output_price, note = get_pricing(
+                config.model, self.input_price, self.output_price
+            )
+            self.logger.info("Tarifs: %s", note)
+            print(f"Tarifs: {note}")
+
+    def _setup_logger(self) -> logging.Logger:
+        logger = logging.getLogger("china_deal_shoes")
+        logger.setLevel(logging.INFO)
+        log_path = Path(self.config.output_dir) / DEFAULT_ERRORS_LOG
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        if not any(isinstance(h, logging.FileHandler) and
+                   h.baseFilename == str(log_path.resolve())
+                   for h in logger.handlers):
+            fh = logging.FileHandler(log_path, encoding="utf-8")
+            fh.setFormatter(
+                logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
+            )
+            logger.addHandler(fh)
+        return logger
+
+    def close(self) -> None:
+        """Ferme proprement les gestionnaires de log (utile sur Windows)."""
+        for h in list(self.logger.handlers):
+            h.flush()
+            h.close()
+            self.logger.removeHandler(h)
+
+    def get_images_to_process(self) -> List[dict]:
+        """Retourne la liste des images à traiter, sans doublons avec le checkpoint."""
+        all_entries = read_index(self.config.images_dir)
+        if self.config.test_mode:
+            all_entries = all_entries[: self.config.test_limit]
+
+        done = set(self.checkpoint.get("processed_images", []))
+        failed = set()
+        if not self.config.retry_failed:
+            failed = set(self.checkpoint.get("failed_images", []))
+
+        to_process: List[dict] = []
+        seen = set()
+        for entry in all_entries:
+            key = image_key(entry["image_file"], entry["page_number"])
+            if key in seen or key in done or key in failed:
+                continue
+            seen.add(key)
+            to_process.append(entry)
+        return to_process
+
+    def check_budget(self, num_images: int) -> tuple:
+        """Estimation préalable et contrôle du plafond de dépenses."""
+        estimated = estimate_cost_usd(
+            num_images, self.config.model, self.input_price, self.output_price
+        )
+        total = self.total_cost_usd + estimated
+        if total > self.config.max_cost_usd:
+            return (
+                False,
+                estimated,
+                (
+                    "DEPASSEMENT DU PLAFOND : cout estime "
+                    f"{total:.6f} USD > plafond {self.config.max_cost_usd} USD."
+                ),
+            )
+        return (
+            True,
+            estimated,
+            (
+                f"Cout estime : {total:.6f} USD "
+                f"(plafond : {self.config.max_cost_usd} USD)."
+            ),
+        )
+
+    def process_image(self, entry: dict, api_key: Optional[str]) -> PageResult:
+        """Traite une seule image sans modifier l'original."""
+        image_file = entry["image_file"]
+        pdf_name = entry["source_pdf"]
+        page_num = entry["page_number"]
+        image_path = Path(self.config.images_dir) / image_file
+
+        if not image_path.exists():
+            return PageResult(image_file, pdf_name, page_num, [], False,
+                              f"Fichier introuvable: {image_path}")
+
+        try:
+            image_b64 = encode_image_base64(image_path)
+        except Exception as e:
+            return PageResult(image_file, pdf_name, page_num, [], False,
+                              sanitize_error(str(e)))
+
+        messages = build_api_messages(image_b64, VISION_PROMPT)
+
+        if self.config.dry_run or not api_key:
+            self.logger.info("[DRY RUN] Traitement simule: %s", image_file)
+            time.sleep(0.02)
+            fake = ShoeRecord(
+                shoe_id=generate_shoe_id(image_file, page_num, 1),
+                image_file=image_file,
+                source_pdf=pdf_name,
+                page_number=page_num,
+                bbox=[0.1, 0.2, 0.4, 0.6],
+                visual_observation=(
+                    "Description simulee (aucun appel API) : chaussure "
+                    "de sport blanche, semelle epaisse, logo non lisible."
+                ),
+                brand_clues=[],
+                proposed_brand=None,
+                proposed_model=None,
+                shoe_type="baskets",
+                apparent_audience="unisexe",
+                confidence_level=0.0,
+                verification_status=ShoeStatus.NOT_IDENTIFIED,
+                justification="Mode simulation : aucune analyse reellement effectuee.",
+                commercial_confirmation=None,
+                processed_at=utc_now(),
+            )
+            return PageResult(
+                image_file, pdf_name, page_num, [fake], True,
+                tokens_used=ESTIMATED_TOKENS_PER_IMAGE + ESTIMATED_TOKENS_PER_RESPONSE,
+                cost_estimate_usd=0.0,
+            )
+
+        api_result = call_openrouter_api(
+            api_key, self.config.model, messages,
+            max_retries=self.config.max_retries,
+            retry_delay=self.config.retry_delay,
+        )
+        if not api_result["success"]:
+            self.logger.error("Erreur API pour %s: %s", image_file, api_result["error"])
+            return PageResult(image_file, pdf_name, page_num, [], False,
+                              api_result["error"])
+
+        try:
+            content = api_result["data"]["choices"][0]["message"]["content"]
+            parsed = json.loads(content)
+            if isinstance(parsed, list):
+                shoes_data = parsed
+            elif isinstance(parsed, dict):
+                shoes_data = parsed.get("shoes")
+                if shoes_data is None:
+                    for alt in ("results", "chaussures", "items"):
+                        if isinstance(parsed.get(alt), list):
+                            shoes_data = parsed[alt]
+                            break
+            else:
+                shoes_data = None
+            if not isinstance(shoes_data, list):
+                raise ValueError("Format JSON inattendu : liste 'shoes' absente")
+
+            shoes: List[ShoeRecord] = []
+            for i, s in enumerate(shoes_data):
+                if not isinstance(s, dict):
+                    continue
+                commercial = s.get("commercial_confirmation")
+                if commercial in ("", "null", None):
+                    commercial = None
+                shoes.append(
+                    ShoeRecord(
+                        shoe_id=generate_shoe_id(image_file, page_num, i + 1),
+                        image_file=image_file,
+                        source_pdf=pdf_name,
+                        page_number=page_num,
+                        bbox=normalize_bbox(s.get("bbox")),
+                        visual_observation=str(s.get("visual_observation", "")),
+                        brand_clues=normalize_clues(s.get("brand_clues")),
+                        proposed_brand=s.get("proposed_brand") or None,
+                        proposed_model=s.get("proposed_model") or None,
+                        shoe_type=str(s.get("shoe_type", "inconnu")),
+                        apparent_audience=s.get("apparent_audience") or None,
+                        confidence_level=max(0.0, min(1.0,
+                            float(s.get("confidence_level", 0.0)))),
+                        verification_status=normalize_status(
+                            s.get("verification_status"), bool(commercial)
+                        ),
+                        justification=str(s.get("justification", "")),
+                        commercial_confirmation=commercial,
+                        processed_at=utc_now(),
+                    )
+                )
+            return PageResult(
+                image_file, pdf_name, page_num, shoes, True,
+                tokens_used=api_result.get("tokens_used", 0),
+                cost_estimate_usd=api_result.get("cost_usd", 0.0),
+            )
+        except Exception as e:
+            self.logger.error("Erreur parsing pour %s: %s", image_file,
+                              sanitize_error(str(e)))
+            return PageResult(image_file, pdf_name, page_num, [], False,
+                              f"Erreur parsing reponse: {sanitize_error(str(e))}")
+
+    def run(self, api_key: Optional[str] = None) -> dict:
+        """Exécute l'analyse avec contrôle strict du plafond avant chaque appel."""
+        images = self.get_images_to_process()
+        self.config.total_images = len(images)
+        self.config.start_time = utc_now()
+
+        ok, estimated, msg = self.check_budget(len(images))
+        self.config.estimated_cost_usd = estimated
+        self.logger.info(msg)
+        print(msg)
+        if not ok:
+            return {"success": False, "error": msg,
+                    "estimated_cost_usd": estimated}
+
+        results: List[PageResult] = []
+        for i, entry in enumerate(images):
+            per_call_cost = estimate_cost_usd(
+                1, self.config.model, self.input_price, self.output_price
+            )
+            if self.total_cost_usd + per_call_cost > self.config.max_cost_usd:
+                stop_msg = (
+                    "ARRET AUTOMATIQUE : plafond de depenses atteint "
+                    f"({self.total_cost_usd:.6f} USD / "
+                    f"{self.config.max_cost_usd} USD)."
+                )
+                self.logger.warning(stop_msg)
+                print(stop_msg)
+                break
+
+            print(
+                f"[{i + 1}/{len(images)}] Traitement: "
+                f"{entry['image_file']} (page {entry['page_number']})"
+            )
+            result = self.process_image(entry, api_key)
+            results.append(result)
+            key = image_key(result.image_file, result.page_number)
+
+            if result.api_success:
+                if key not in self.checkpoint["processed_images"]:
+                    self.checkpoint["processed_images"].append(key)
+                if key in self.checkpoint["failed_images"]:
+                    self.checkpoint["failed_images"].remove(key)
+                self.checkpoint["results"][key] = page_result_to_dict(result)
+                self.total_cost_usd += result.cost_estimate_usd or 0.0
+                self.checkpoint["total_cost_usd"] = round(self.total_cost_usd, 6)
+                save_checkpoint(self.config.output_dir, self.checkpoint)
+                self.logger.info("Succes: %s - %d chaussure(s)",
+                                 result.image_file, len(result.shoes))
+            else:
+                if key not in self.checkpoint["failed_images"]:
+                    self.checkpoint["failed_images"].append(key)
+                save_checkpoint(self.config.output_dir, self.checkpoint)
+                self.logger.error("Echec: %s - %s",
+                                  result.image_file, result.error_message)
+
+            if self.config.delay_between_calls > 0 and i + 1 < len(images):
+                time.sleep(self.config.delay_between_calls)
+
+        self.results = results
+        return self._export_results()
+
+    def _export_results(self) -> dict:
+        """Exporte l'ensemble des résultats cumulés du checkpoint."""
+        output_path = Path(self.config.output_dir)
+        output_path.mkdir(parents=True, exist_ok=True)
+
+        csv_rows: List[dict] = []
+        json_results: List[dict] = []
+        failed_count = len(self.checkpoint.get("failed_images", []))
+
+        for key in sorted(self.checkpoint["results"].keys()):
+            page = self.checkpoint["results"][key]
+            for s in page.get("shoes", []):
+                bbox = normalize_bbox(s.get("bbox"))
+                clues = normalize_clues(s.get("brand_clues"))
+                status = normalize_status(
+                    s.get("verification_status"),
+                    bool(s.get("commercial_confirmation")),
+                )
+                row = {
+                    "shoe_id": s.get("shoe_id", ""),
+                    "image_file": page.get("image_file", ""),
+                    "source_pdf": page.get("source_pdf", ""),
+                    "page_number": page.get("page_number", 0),
+                    "bbox_x_min": bbox[0],
+                    "bbox_y_min": bbox[1],
+                    "bbox_x_max": bbox[2],
+                    "bbox_y_max": bbox[3],
+                    "visual_observation": s.get("visual_observation", ""),
+                    "brand_clues": "; ".join(clues),
+                    "proposed_brand": s.get("proposed_brand") or "",
+                    "proposed_model": s.get("proposed_model") or "",
+                    "shoe_type": s.get("shoe_type", ""),
+                    "apparent_audience": s.get("apparent_audience") or "",
+                    "confidence_level": s.get("confidence_level", 0.0),
+                    "verification_status": status.value,
+                    "justification": s.get("justification", ""),
+                    "commercial_confirmation": s.get("commercial_confirmation") or "",
+                    "processed_at": s.get("processed_at", ""),
+                }
+                csv_rows.append(row)
+                json_results.append(row)
+
+        csv_path = output_path / DEFAULT_RESULTS_CSV
+        with open(csv_path, "w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=CSV_FIELDS)
+            writer.writeheader()
+            writer.writerows(csv_rows)
+
+        json_path = output_path / DEFAULT_RESULTS_JSON
+        with open(json_path, "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "generated_at": utc_now(),
+                    "model": self.config.model,
+                    "dry_run": self.config.dry_run,
+                    "total_images_processed": len(self.checkpoint["processed_images"]),
+                    "failed_images": failed_count,
+                    "total_shoes_detected": len(json_results),
+                    "total_cost_usd": round(self.total_cost_usd, 6),
+                    "shoes": json_results,
+                },
+                f, ensure_ascii=False, indent=2,
+            )
+
+        status_counts: Dict[str, int] = {}
+        for s in json_results:
+            st = s["verification_status"]
+            status_counts[st] = status_counts.get(st, 0) + 1
+
+        md_lines = [
+            "# Rapport d'Analyse Visuelle - Catalogue Chaussures CHINA DEAL",
+            "",
+            f"Genere le : {utc_now()}",
+            f"Modele utilise : {self.config.model}",
+            f"Mode simulation : {self.config.dry_run}",
+            f"Images traitees avec succes : {len(self.checkpoint['processed_images'])}",
+            f"Images en echec : {failed_count}",
+            f"Chaussures detectees : {len(json_results)}",
+            f"Cout total estime : {self.total_cost_usd:.6f} USD",
+            "",
+            "## Repartition par statut de verification",
+            "",
+            "| Statut | Nombre |",
+            "|--------|--------|",
+        ]
+        for st, cnt in sorted(status_counts.items()):
+            md_lines.append(f"| {st} | {cnt} |")
+        md_lines += ["", "## Avertissement", "",
+                     "Les champs `proposed_brand` et `proposed_model` sont des hypotheses. "
+                     "Aucune marque ni aucun modele n'est confirme sans source commerciale "
+                     "verifiable dans `commercial_confirmation`.", ""]
+
+        summary_path = output_path / DEFAULT_SUMMARY_MD
+        with open(summary_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(md_lines))
+
+        return {
+            "success": True,
+            "csv_path": str(csv_path),
+            "json_path": str(json_path),
+            "summary_path": str(summary_path),
+            "total_shoes": len(json_results),
+            "total_cost_usd": round(self.total_cost_usd, 6),
+        }
+
+
+# ---------------------------------------------------------------------------
+# Point d'entree principal
+# ---------------------------------------------------------------------------
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Analyse visuelle catalogue chaussures CHINA DEAL"
+    )
+    parser.add_argument("--images-dir", default=DEFAULT_IMAGES_DIR)
+    parser.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument("--max-cost", type=float, default=10.0,
+                        help="Plafond de depenses en USD")
+    parser.add_argument("--batch-size", type=int, default=1,
+                        help="Taille de lot (informatif : 1 image par appel)")
+    parser.add_argument("--test", action="store_true",
+                        help="Mode test limite a --test-limit images")
+    parser.add_argument("--test-limit", type=int, default=5,
+                        help="Nombre d'images en mode test (5 ou 10 recommande)")
+    parser.add_argument("--live", action="store_true",
+                        help="Autorise les appels API reels (exige OPENROUTER_API_KEY)")
+    parser.add_argument("--check-tariffs", action="store_true",
+                        help="Verifie les tarifs publics OpenRouter avant traitement")
+    parser.add_argument("--retry-failed", action="store_true",
+                        help="Relance aussi les images previously en echec")
+    parser.add_argument("--max-retries", type=int, default=3)
+    parser.add_argument("--retry-delay", type=float, default=2.0)
+    parser.add_argument("--delay-between-calls", type=float, default=0.5)
+
+    args = parser.parse_args()
+    api_key = os.environ.get("OPENROUTER_API_KEY")
+
+    if args.live and not api_key:
+        print("ERREUR : --live exige la variable d'environnement OPENROUTER_API_KEY.")
+        sys.exit(1)
+
+    config = AnalysisConfig(
+        images_dir=args.images_dir,
+        output_dir=args.output_dir,
+        index_file=DEFAULT_INDEX_FILE,
+        model=args.model,
+        max_cost_usd=args.max_cost,
+        batch_size=args.batch_size,
+        test_mode=args.test,
+        test_limit=args.test_limit,
+        dry_run=not args.live,
+        max_retries=args.max_retries,
+        retry_delay=args.retry_delay,
+        delay_between_calls=args.delay_between_calls,
+        retry_failed=args.retry_failed,
+        check_tariffs=args.check_tariffs,
+    )
+
+    analyzer = CatalogAnalyzer(config)
+    try:
+        result = analyzer.run(api_key if args.live else None)
+    finally:
+        analyzer.close()
+        logging.shutdown()
+
+    if result.get("success"):
+        print("\nAnalyse terminee.")
+        print(f"CSV: {result['csv_path']}")
+        print(f"JSON: {result['json_path']}")
+        print(f"Rapport: {result['summary_path']}")
+        print(f"Chaussures detectees: {result['total_shoes']}")
+        print(f"Cout estime total: {result['total_cost_usd']:.6f} USD")
+    else:
+        print(f"\nEchec: {result.get('error')}")
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()
