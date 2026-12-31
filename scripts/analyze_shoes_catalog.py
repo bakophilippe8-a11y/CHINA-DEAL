@@ -151,6 +151,15 @@ CSV_FIELDS = [
     "justification",
     "commercial_confirmation",
     "processed_at",
+    # Identification commerciale (recherche / filtres) : ajoutes en fin pour
+    # preserver l'ordre des colonnes existantes.
+    "product_name",
+    "product_type",
+    "brand",
+    "model",
+    "gender",
+    "identification_confidence",
+    "identification_status",
 ]
 
 PDF_LINE_RE = re.compile(r"^(?P<pdf>.+):\s+\d+\s+pages$", re.IGNORECASE)
@@ -159,6 +168,11 @@ IMAGE_LINE_RE = re.compile(
     re.IGNORECASE,
 )
 BEARER_RE = re.compile(r"(Bearer\s+)[A-Za-z0-9._\-]+", re.IGNORECASE)
+GENDER_SUFFIX_RE = re.compile(
+    r"\s*[\(\-]?\s*(?:pour\s+)?(?:hommes?|femmes?|men|women|"
+    r"unisexe|unisex|mixte)\s*[\)\.]?\s*$",
+    re.IGNORECASE,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -210,6 +224,15 @@ class ShoeRecord:
     justification: str
     commercial_confirmation: Optional[str] = None  # source commerciale vérifiable
     processed_at: str = ""
+    # Identification commerciale : indépendante du genre et de la confirmation
+    # commerciale (qui reste interdite à ce stade).
+    product_name: str = ""
+    product_type: str = "Chaussures"
+    brand: Optional[str] = None
+    model: Optional[str] = None
+    gender: str = "Inconnu"
+    identification_confidence: float = 0.0
+    identification_status: str = "non identifié"
 
 
 @dataclass
@@ -304,6 +327,13 @@ def page_result_to_dict(result: PageResult) -> dict:
                 "justification": s.justification,
                 "commercial_confirmation": None,
                 "processed_at": s.processed_at,
+                "product_name": s.product_name,
+                "product_type": s.product_type,
+                "brand": s.brand,
+                "model": s.model,
+                "gender": s.gender,
+                "identification_confidence": s.identification_confidence,
+                "identification_status": s.identification_status,
             }
             for s in result.shoes
         ],
@@ -360,6 +390,129 @@ def normalize_clues(raw: object) -> List[str]:
     if isinstance(raw, str) and raw.strip():
         return [raw.strip()]
     return []
+
+
+# ---------------------------------------------------------------------------
+# Identification commerciale (recherche / filtres)
+# ---------------------------------------------------------------------------
+
+GENERIC_NULL_TOKENS = {
+    "", "null", "none", "n/a", "na", "inconnu", "inconnue",
+    "aucun", "aucune", "sans", "-", "?",
+}
+
+PRODUCT_TYPE_ALIASES = {
+    "sneaker": "Sneakers", "sneakers": "Sneakers",
+    "basket": "Sneakers", "baskets": "Sneakers",
+    "chaussure de sport": "Sneakers", "chaussures de sport": "Sneakers",
+    "sport": "Sneakers", "running": "Sneakers",
+    "sandale": "Sandales", "sandales": "Sandales",
+    "claquette": "Sandales", "claquettes": "Sandales",
+    "mocassin": "Mocassins", "mocassins": "Mocassins",
+    "loafer": "Mocassins", "loafers": "Mocassins",
+    "botte": "Bottes", "bottes": "Bottes",
+    "boot": "Bottes", "boots": "Bottes",
+    "talon": "Talons", "talons": "Talons",
+    "escarpin": "Talons", "escarpins": "Talons",
+    "heel": "Talons", "heels": "Talons",
+    "chaussure de ville": "Chaussures de ville",
+    "chaussures de ville": "Chaussures de ville",
+    "derby": "Chaussures de ville", "oxford": "Chaussures de ville",
+}
+
+GENDER_ALIASES = {
+    "homme": "Homme", "hommes": "Homme", "men": "Homme", "man": "Homme",
+    "masculin": "Homme",
+    "femme": "Femme", "femmes": "Femme", "women": "Femme", "woman": "Femme",
+    "feminin": "Femme", "féminin": "Femme",
+    "mixte": "Mixte", "unisexe": "Mixte", "unisex": "Mixte",
+    "inconnu": "Inconnu", "inconnue": "Inconnu", "unknown": "Inconnu",
+}
+
+IDENTIFICATION_STATUS_ALIASES = {
+    "identifie": "identifié", "identifié": "identifié", "identified": "identifié",
+    "identification partielle": "identification partielle",
+    "partiel": "identification partielle", "partielle": "identification partielle",
+    "partial": "identification partielle",
+    "non identifie": "non identifié", "non identifié": "non identifié",
+    "non_identifie": "non identifié", "unidentified": "non identifié",
+}
+
+IDENTIFICATION_STATUS_RANK = {
+    "non identifié": 0,
+    "identification partielle": 1,
+    "identifié": 2,
+}
+
+
+def strip_gender_suffix(value: str) -> str:
+    """Retire tout suffixe de genre ajoute au nom commercial."""
+    return GENDER_SUFFIX_RE.sub("", str(value or "").strip()).strip(" -(),")
+
+
+def normalize_brand(raw: object) -> Optional[str]:
+    """Marque explicitement identifiable, sinon None (jamais invente)."""
+    text = strip_gender_suffix(raw)
+    return None if text.lower() in GENERIC_NULL_TOKENS else text
+
+
+def normalize_model(raw: object) -> Optional[str]:
+    """Modele explicitement identifiable, sinon None (jamais invente)."""
+    text = strip_gender_suffix(raw)
+    return None if text.lower() in GENERIC_NULL_TOKENS else text
+
+
+def normalize_product_type(raw: object) -> str:
+    """Type canonique utilise pour le nom generique et les filtres."""
+    text = str(raw or "").strip()
+    key = text.lower().replace("-", " ")
+    if key in PRODUCT_TYPE_ALIASES:
+        return PRODUCT_TYPE_ALIASES[key]
+    return text if text.lower() not in GENERIC_NULL_TOKENS else "Chaussures"
+
+
+def normalize_gender(raw: object) -> str:
+    """
+    Genre strictement derive d'un indicateur explicite.
+    Aucune deduction a partir de la forme, de la couleur ou du style : sinon Inconnu.
+    """
+    key = str(raw or "").strip().lower().replace("-", " ")
+    return GENDER_ALIASES.get(key, "Inconnu")
+
+
+def build_product_name(brand: Optional[str], model: Optional[str],
+                       product_type: str) -> str:
+    """
+    Nom commercial = marque + modele si identifiables, sinon nom generique du type.
+    Independant du genre : aucun suffixe 'pour homme' / 'pour femme' n'est ajoute.
+    """
+    model_clean = normalize_model(model) or ""
+    brand_clean = normalize_brand(brand) or ""
+    if model_clean:
+        if brand_clean and not model_clean.lower().startswith(brand_clean.lower()):
+            return strip_gender_suffix(f"{brand_clean} {model_clean}")
+        return model_clean
+    return normalize_product_type(product_type)
+
+
+def normalize_identification_status(raw: object, brand: Optional[str],
+                                   model: Optional[str]) -> str:
+    """
+    Statut d'identification visuelle, sans jamais sur-affirmer par rapport
+    aux preuves visuelles (brand + model) ni confondre avec la confirmation
+    commerciale, qui reste interdite a ce stade.
+    """
+    if brand and model:
+        derived = "identifié"
+    elif brand or model:
+        derived = "identification partielle"
+    else:
+        derived = "non identifié"
+    key = str(raw or "").strip().lower().replace("_", " ")
+    declared = IDENTIFICATION_STATUS_ALIASES.get(key)
+    if declared and IDENTIFICATION_STATUS_RANK[declared] <= IDENTIFICATION_STATUS_RANK[derived]:
+        return declared
+    return derived
 
 
 def load_checkpoint(output_dir: str, filename: str = DEFAULT_CHECKPOINT_FILE) -> dict:
@@ -647,32 +800,47 @@ def call_backend(backend: str, model: str, prompt: str, image_path: Path,
 # Prompt du modèle de vision
 # ---------------------------------------------------------------------------
 
-VISION_PROMPT = """Tu es un expert en identification de chaussures pour le catalogue CHINA DEAL (importation Chine -> Burkina Faso).
+VISION_PROMPT = """Tu es un expert en identification commerciale de chaussures pour le catalogue CHINA DEAL (importation Chine -> Burkina Faso).
 
-Tache : analyse l'image fournie (une page de catalogue fournisseur) et identifie TOUTES les chaussures presentes.
+Tache : analyse l'image fournie (une page de catalogue fournisseur) et identifie TOUTES les chaussures presentes. PRIORITE : le veritable nom commercial du modele lorsqu'il est reconnaissable, pas une simple description physique.
+
+Exemples attendus :
+- Jordan 4 recognissable -> "Jordan 4" (pas "basket montante")
+- Nike Air Force 1 recognissable -> "Nike Air Force 1"
+- Adidas Samba recognissable -> "Adidas Samba"
+- Modele inconnu -> nom generique du type : "Sneakers", "Sandales", "Mocassins", "Bottes", "Talons"...
 
 Retourne UNIQUEMENT un objet JSON valide de la forme :
 {"shoes": [ ... une entree par chaussure detectee ... ]}
 
 Pour CHAQUE chaussure, l'entree contient :
+- "product_name": nom commercial exact si identifiable (marque + modele), sinon uniquement le nom generique du type. Independant du genre : n'ajoute JAMAIS "pour homme" ni "pour femme".
+- "product_type": type canonique parmi "Sneakers", "Sandales", "Mocassins", "Bottes", "Talons", "Chaussures de ville" (ou type equivalent).
+- "brand": marque identifiable (ex. "Jordan", "Nike", "Adidas"), sinon null.
+- "model": modele identifiable (ex. "Jordan 4", "Air Force 1", "Samba"), sinon null.
+- "gender": UNIQUEMENT si un indicateur explicite est visible (texte, etiquette, titre de section, rayon) : "Homme", "Femme" ou "Mixte" ; sinon "Inconnu". Ne devine JAMAIS le genre d'apres la forme, la couleur ou le style.
+- "identification_confidence": score de 0.0 a 1.0 de la reconnaissance commerciale.
+- "identification_status": "identifié" si marque ET modele sont clairement recognissables, "identification partielle" si l'un des deux seulement, sinon "non identifié".
 - "shoe_index": numero de la chaussure sur la page (1, 2, 3...)
 - "bbox": [x_min, y_min, x_max, y_max] en coordonnees normalisees entre 0 et 1
 - "visual_observation": description detaillee et objective de ce que tu vois (forme, couleur, materiau, semelle, talon, lacets, etc.)
-- "brand_clues": liste des indices de marque visibles (logo, texte, nom grave, etiquette). Peut etre vide.
-- "proposed_brand": marque proposee UNIQUEMENT si un indice visuel clair est lisible, sinon null
-- "proposed_model": modele propose UNIQUEMENT si un indice visuel clair est lisible, sinon null
-- "shoe_type": type de chaussure (baskets, chaussures de ville, sandales, bottes, mocassins, etc.)
-- "apparent_audience": public apparent si identifiable (homme, femme, enfant, unisexe), sinon null
-- "confidence_level": score de confiance de 0.0 a 1.0 sur la description visuelle
-- "verification_status": "probable" si indice visuel de marque present mais non verifie par source commerciale, sinon "non identifie". Ne jamais mettre "identifie" ni "confirme" : la confirmation commerciale est interdite a ce stade et sera faite plus tard par une etape independante.
-- "justification": explication du statut
-- "commercial_confirmation": toujours null. Le code force cette valeur a null de toute facon : toute confirmation inventee par le modele est ignoree.
+- "brand_clues": liste des indices visuels (logo, texte, nom grave, etiquette). Peut etre vide.
+- "proposed_brand": identique a "brand" (marque identifiable, sinon null)
+- "proposed_model": identique a "model" (modele identifiable, sinon null)
+- "shoe_type": identique a "product_type"
+- "apparent_audience": identique a "gender" si determine, sinon null
+- "confidence_level": identique a "identification_confidence"
+- "verification_status": "probable" si un indice visuel de marque est present mais non verifie par source commerciale, sinon "non identifie". Ne jamais mettre "identifie" ni "confirme" : la confirmation commerciale est interdite a ce stade et sera faite plus tard par une etape independante. Ce champ est distinct de "identification_status".
+- "justification": explication concise de l'identification et du statut
+- "commercial_confirmation": toujours null. Le code force cette valeur a null : toute confirmation inventee est ignoree.
 
 REGLES STRICTES :
-1. Ne confirme jamais une marque ou un modele sur la seule base d'une ressemblance visuelle.
-2. Si aucun logo ni texte de marque n'est lisible : proposed_brand et proposed_model doivent etre null, verification_status = "non identifie".
-3. Separe strictement observations visuelles (visual_observation), hypotheses (proposed_brand, proposed_model, brand_clues) et confirmation commerciale (toujours null ici).
-4. Une page peut contenir zero, une ou plusieurs chaussures. Cree une entree distincte pour chacune.
+1. Ne remplace JAMAIS un modele commercial recognizable par une description generique.
+2. N'invente JAMAIS une marque, un modele ou une reference commerciale : sans indice visuel clair, "brand" et "model" sont null et "product_name" est le nom generique du type.
+3. Le nom commercial est independant du genre : ne jamais ajouter "pour homme" ou "pour femme" dans "product_name", "brand" ou "model". Le genre est un attribut separe.
+4. Ne devine PAS le genre par supposition visuelle : "Inconnu" si aucun indicateur explicite.
+5. Separe strictement observations visuelles (visual_observation), indices (brand_clues), identification commerciale (product_name, brand, model, identification_status) et confirmation commerciale (toujours null ici).
+6. Une page peut contenir zero, une ou plusieurs chaussures. Cree une entree distincte pour chacune.
 
 Aucun texte autour du JSON, aucun bloc markdown.
 """
@@ -836,13 +1004,20 @@ class CatalogAnalyzer:
                 brand_clues=[],
                 proposed_brand=None,
                 proposed_model=None,
-                shoe_type="baskets",
-                apparent_audience="unisexe",
+                shoe_type="Sneakers",
+                apparent_audience=None,
                 confidence_level=0.0,
                 verification_status=ShoeStatus.NOT_IDENTIFIED,
                 justification="Mode simulation : aucune analyse reellement effectuee.",
                 commercial_confirmation=None,
                 processed_at=utc_now(),
+                product_name="Sneakers",
+                product_type="Sneakers",
+                brand=None,
+                model=None,
+                gender="Inconnu",
+                identification_confidence=0.0,
+                identification_status="non identifié",
             )
             return PageResult(
                 image_file, pdf_name, page_num, [fake], True,
@@ -909,6 +1084,35 @@ class CatalogAnalyzer:
                     continue
                 # SÉCURITÉ : toute valeur de commercial_confirmation renvoyée
                 # par le modèle est ignorée et forcée à None.
+                brand = normalize_brand(
+                    s.get("brand") if s.get("brand") is not None
+                    else s.get("proposed_brand")
+                )
+                model = normalize_model(
+                    s.get("model") if s.get("model") is not None
+                    else s.get("proposed_model")
+                )
+                product_type = normalize_product_type(
+                    s.get("product_type") if s.get("product_type") is not None
+                    else s.get("shoe_type")
+                )
+                gender = normalize_gender(
+                    s.get("gender") if s.get("gender") is not None
+                    else s.get("apparent_audience")
+                )
+                raw_confidence = (
+                    s.get("identification_confidence")
+                    if s.get("identification_confidence") is not None
+                    else s.get("confidence_level", 0.0)
+                )
+                try:
+                    confidence = max(0.0, min(1.0, float(raw_confidence)))
+                except (TypeError, ValueError):
+                    confidence = 0.0
+                product_name = build_product_name(brand, model, product_type)
+                identification_status = normalize_identification_status(
+                    s.get("identification_status"), brand, model
+                )
                 shoes.append(
                     ShoeRecord(
                         shoe_id=generate_shoe_id(image_file, page_num, i + 1),
@@ -918,18 +1122,24 @@ class CatalogAnalyzer:
                         bbox=normalize_bbox(s.get("bbox")),
                         visual_observation=str(s.get("visual_observation", "")),
                         brand_clues=normalize_clues(s.get("brand_clues")),
-                        proposed_brand=s.get("proposed_brand") or None,
-                        proposed_model=s.get("proposed_model") or None,
-                        shoe_type=str(s.get("shoe_type", "inconnu")),
-                        apparent_audience=s.get("apparent_audience") or None,
-                        confidence_level=max(0.0, min(1.0,
-                            float(s.get("confidence_level", 0.0)))),
+                        proposed_brand=brand,
+                        proposed_model=model,
+                        shoe_type=product_type,
+                        apparent_audience=gender if gender != "Inconnu" else None,
+                        confidence_level=confidence,
                         verification_status=normalize_status(
                             s.get("verification_status")
                         ),
                         justification=str(s.get("justification", "")),
                         commercial_confirmation=None,
                         processed_at=utc_now(),
+                        product_name=product_name,
+                        product_type=product_type,
+                        brand=brand,
+                        model=model,
+                        gender=gender,
+                        identification_confidence=confidence,
+                        identification_status=identification_status,
                     )
                 )
             return PageResult(
@@ -1049,6 +1259,35 @@ class CatalogAnalyzer:
                 bbox = normalize_bbox(s.get("bbox"))
                 clues = normalize_clues(s.get("brand_clues"))
                 status = normalize_status(s.get("verification_status"))
+                brand = normalize_brand(
+                    s.get("brand") if s.get("brand") is not None
+                    else s.get("proposed_brand")
+                )
+                model = normalize_model(
+                    s.get("model") if s.get("model") is not None
+                    else s.get("proposed_model")
+                )
+                product_type = normalize_product_type(
+                    s.get("product_type") if s.get("product_type") is not None
+                    else s.get("shoe_type")
+                )
+                gender = normalize_gender(
+                    s.get("gender") if s.get("gender") is not None
+                    else s.get("apparent_audience")
+                )
+                raw_confidence = (
+                    s.get("identification_confidence")
+                    if s.get("identification_confidence") is not None
+                    else s.get("confidence_level", 0.0)
+                )
+                try:
+                    confidence = max(0.0, min(1.0, float(raw_confidence)))
+                except (TypeError, ValueError):
+                    confidence = 0.0
+                product_name = build_product_name(brand, model, product_type)
+                identification_status = normalize_identification_status(
+                    s.get("identification_status"), brand, model
+                )
                 row = {
                     "shoe_id": s.get("shoe_id", ""),
                     "image_file": page.get("image_file", ""),
@@ -1060,15 +1299,22 @@ class CatalogAnalyzer:
                     "bbox_y_max": bbox[3],
                     "visual_observation": s.get("visual_observation", ""),
                     "brand_clues": "; ".join(clues),
-                    "proposed_brand": s.get("proposed_brand") or "",
-                    "proposed_model": s.get("proposed_model") or "",
-                    "shoe_type": s.get("shoe_type", ""),
-                    "apparent_audience": s.get("apparent_audience") or "",
-                    "confidence_level": s.get("confidence_level", 0.0),
+                    "proposed_brand": brand or "",
+                    "proposed_model": model or "",
+                    "shoe_type": product_type,
+                    "apparent_audience": gender if gender != "Inconnu" else "",
+                    "confidence_level": confidence,
                     "verification_status": status.value,
                     "justification": s.get("justification", ""),
                     "commercial_confirmation": "",
                     "processed_at": s.get("processed_at", ""),
+                    "product_name": product_name,
+                    "product_type": product_type,
+                    "brand": brand or "",
+                    "model": model or "",
+                    "gender": gender,
+                    "identification_confidence": confidence,
+                    "identification_status": identification_status,
                 }
                 csv_rows.append(row)
                 json_results.append(row)

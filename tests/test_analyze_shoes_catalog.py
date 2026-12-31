@@ -10,6 +10,7 @@ deterministes.
 """
 
 import base64
+import csv
 import contextlib
 import importlib.util
 import io
@@ -807,7 +808,10 @@ class OpenCodeFreeBackendTests(unittest.TestCase):
         ok = self.analyzer.process_image(entry, None)
         self.assertTrue(ok.api_success)
         self.assertEqual(len(ok.shoes), 1)
-        self.assertEqual(ok.shoes[0].shoe_type, "inconnu")
+        self.assertEqual(ok.shoes[0].product_type, "Chaussures")
+        self.assertEqual(ok.shoes[0].product_name, "Chaussures")
+        self.assertEqual(ok.shoes[0].gender, "Inconnu")
+        self.assertEqual(ok.shoes[0].identification_status, "non identifié")
         self.assertEqual(ok.cost_estimate_usd, 0.0)
 
         m.call_backend = FakeBackend(responses="NOT_JSON", cost_usd=None)
@@ -860,6 +864,234 @@ class OpenCodeFreeBackendTests(unittest.TestCase):
         self.assertIn("opencode/hy4-flash-free", script_src)
         self.assertIn("opencode/hy4-flash-free", backend_src)
         self.assertIn("data:image/jpeg;base64,", backend_src)
+
+
+class CommercialIdentificationTests(unittest.TestCase):
+    """Identification commerciale, genre independant et champs de recherche."""
+
+    def setUp(self):
+        self._orig_backend = m.call_backend
+        self.tmp = tempfile.TemporaryDirectory()
+        self.images_dir, self.out_dir = make_synthetic_dataset(
+            Path(self.tmp.name), 2
+        )
+        self.analyzer = None
+
+    def tearDown(self):
+        m.call_backend = self._orig_backend
+        if self.analyzer:
+            self.analyzer.close()
+        self.tmp.cleanup()
+
+    def process_payload(self, payload: dict):
+        m.call_backend = FakeBackend(
+            responses=json.dumps({"shoes": [payload]}, ensure_ascii=False)
+        )
+        self.analyzer = m.CatalogAnalyzer(
+            make_config(self.images_dir, self.out_dir,
+                        test_mode=True, test_limit=1)
+        )
+        entry = m.read_index(str(self.images_dir))[0]
+        return self.analyzer.process_image(entry, None)
+
+    def test_jordan4_recognizable_keeps_commercial_name(self):
+        """Une Jordan 4 reconnaissable reste 'Jordan 4', pas 'basket montante'."""
+        result = self.process_payload({
+            "product_name": "Jordan 4 pour homme",
+            "product_type": "baskets",
+            "brand": "Jordan",
+            "model": "Jordan 4",
+            "gender": "Homme",
+            "identification_confidence": 0.95,
+            "identification_status": "identifié",
+            "brand_clues": ["logo Jumpman", "silhouette Jordan 4"],
+            "visual_observation": "Basket montante blanche et noire",
+            "verification_status": "identifié",
+            "commercial_confirmation": "https://faux.example/jordan4",
+            "justification": "Logo et silhouette caracteristiques",
+        })
+        self.assertTrue(result.api_success)
+        shoe = result.shoes[0]
+        self.assertEqual(shoe.product_name, "Jordan 4")
+        self.assertEqual(shoe.brand, "Jordan")
+        self.assertEqual(shoe.model, "Jordan 4")
+        self.assertEqual(shoe.product_type, "Sneakers")
+        self.assertEqual(shoe.gender, "Homme")
+        self.assertEqual(shoe.identification_confidence, 0.95)
+        self.assertEqual(shoe.identification_status, "identifié")
+        self.assertNotIn("basket montante", shoe.product_name.lower())
+        # La confirmation commerciale reste interdite a ce stade.
+        self.assertIsNone(shoe.commercial_confirmation)
+        self.assertEqual(shoe.verification_status, m.ShoeStatus.PROBABLE)
+
+    def test_exact_commercial_names_for_known_models(self):
+        cases = [
+            ("Nike", "Air Force 1", "Nike Air Force 1"),
+            ("Adidas", "Samba", "Adidas Samba"),
+            ("Jordan", "4", "Jordan 4"),
+        ]
+        for brand, model, expected in cases:
+            with self.subTest(brand=brand, model=model):
+                result = self.process_payload({
+                    "brand": brand, "model": model,
+                    "product_type": "Sneakers",
+                    "identification_status": "identifié",
+                    "identification_confidence": 0.9,
+                })
+                shoe = result.shoes[0]
+                self.assertEqual(shoe.product_name, expected)
+                self.assertEqual(shoe.brand, brand)
+                self.assertEqual(shoe.model, model)
+
+    def test_generic_name_when_model_unknown(self):
+        """Sans modele identifiable, le nom est celui du type generique."""
+        result = self.process_payload({
+            "product_name": "Sandales pour femme",
+            "product_type": "sandales",
+            "brand": None,
+            "model": None,
+            "gender": "Femme",
+            "identification_status": "identifié",
+        })
+        shoe = result.shoes[0]
+        self.assertEqual(shoe.product_name, "Sandales")
+        self.assertEqual(shoe.product_type, "Sandales")
+        self.assertIsNone(shoe.brand)
+        self.assertIsNone(shoe.model)
+        self.assertEqual(shoe.gender, "Femme")
+        self.assertEqual(shoe.identification_status, "non identifié")
+        self.assertEqual(shoe.verification_status, m.ShoeStatus.NOT_IDENTIFIED)
+
+    def test_partial_identification(self):
+        result = self.process_payload({
+            "product_type": "Sneakers",
+            "brand": "Nike",
+            "model": None,
+            "identification_status": "identifié",
+        })
+        shoe = result.shoes[0]
+        self.assertEqual(shoe.product_name, "Sneakers")
+        self.assertEqual(shoe.brand, "Nike")
+        self.assertIsNone(shoe.model)
+        self.assertEqual(shoe.identification_status, "identification partielle")
+
+    def test_gender_is_independent_and_never_appended_to_name(self):
+        for gender in ("Homme", "Femme", "Mixte", "Inconnu", None,
+                       "supposé femme d'après la couleur"):
+            with self.subTest(gender=gender):
+                result = self.process_payload({
+                    "product_name": "Adidas Samba pour femme",
+                    "product_type": "Sneakers",
+                    "brand": "Adidas",
+                    "model": "Samba",
+                    "gender": gender,
+                })
+                shoe = result.shoes[0]
+                self.assertEqual(shoe.product_name, "Adidas Samba")
+                self.assertNotIn("femme", shoe.product_name.lower())
+                self.assertEqual(shoe.brand, "Adidas")
+                self.assertEqual(shoe.model, "Samba")
+                expected_gender = m.normalize_gender(gender)
+                self.assertEqual(shoe.gender, expected_gender)
+
+    def test_csv_and_json_exports_expose_search_fields(self):
+        result = self.process_payload({
+            "product_name": "Jordan 4 pour homme",
+            "product_type": "baskets",
+            "brand": "Jordan",
+            "model": "Jordan 4",
+            "gender": "Homme",
+            "identification_confidence": 0.92,
+            "identification_status": "identifié",
+        })
+        key = "synthetic_page_1.jpg_p1"
+        self.analyzer.checkpoint["processed_images"].append(key)
+        self.analyzer.checkpoint["results"][key] = m.page_result_to_dict(result)
+        exported = self.analyzer._export_results()
+
+        with open(exported["csv_path"], encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        for field in ("product_name", "product_type", "brand", "model",
+                      "gender", "identification_confidence",
+                      "identification_status"):
+            self.assertIn(field, row)
+        self.assertEqual(row["product_name"], "Jordan 4")
+        self.assertEqual(row["product_type"], "Sneakers")
+        self.assertEqual(row["brand"], "Jordan")
+        self.assertEqual(row["model"], "Jordan 4")
+        self.assertEqual(row["gender"], "Homme")
+        self.assertEqual(row["identification_confidence"], "0.92")
+        self.assertEqual(row["identification_status"], "identifié")
+
+        with open(exported["json_path"], encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertEqual(data["shoes"][0]["product_name"], "Jordan 4")
+        self.assertEqual(data["shoes"][0]["identification_status"], "identifié")
+
+    def test_status_never_overclaims_without_visual_evidence(self):
+        unknown = self.process_payload({
+            "identification_status": "identifié",
+            "brand": None, "model": None, "product_type": "Mocassins",
+        }).shoes[0]
+        self.assertEqual(unknown.product_name, "Mocassins")
+        self.assertEqual(unknown.identification_status, "non identifié")
+
+        partial = self.process_payload({
+            "identification_status": "identifié",
+            "brand": "Nike", "model": None, "product_type": "Sneakers",
+        }).shoes[0]
+        self.assertEqual(partial.identification_status, "identification partielle")
+
+    def test_visual_prompt_prioritizes_commercial_identification(self):
+        prompt = m.VISION_PROMPT
+        for token in ("product_name", "product_type", "brand", "model",
+                      "gender", "identification_confidence",
+                      "identification_status", "Jordan 4",
+                      "Nike Air Force 1", "Adidas Samba",
+                      "Ne remplace JAMAIS", "N'invente JAMAIS",
+                      "Independant du genre", "Ne devine PAS le genre",
+                      "commercial_confirmation"):
+            with self.subTest(token=token):
+                self.assertIn(token, prompt)
+
+    def test_dry_run_search_fields_remain_separate_from_real_results(self):
+        self.analyzer = m.CatalogAnalyzer(
+            make_config(self.images_dir, self.out_dir,
+                        dry_run=True, test_mode=True, test_limit=2)
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.analyzer.run(None)
+        self.analyzer.close()
+        self.analyzer = None
+        dry_csv = (self.out_dir / "identifications_dry_run.csv").read_bytes()
+
+        m.call_backend = FakeBackend(responses=json.dumps({
+            "shoes": [{"product_name": "Jordan 4", "brand": "Jordan",
+                       "model": "Jordan 4", "product_type": "Sneakers",
+                       "gender": "Homme", "identification_status": "identifié"}]
+        }, ensure_ascii=False))
+        self.analyzer = m.CatalogAnalyzer(
+            make_config(self.images_dir, self.out_dir,
+                        dry_run=False, test_mode=True, test_limit=1)
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.analyzer.run(None)
+        self.assertEqual(
+            (self.out_dir / "identifications_dry_run.csv").read_bytes(),
+            dry_csv,
+        )
+        with open(self.out_dir / "identifications_dry_run.csv",
+                  encoding="utf-8", newline="") as f:
+            dry_rows = list(csv.DictReader(f))
+        self.assertEqual(dry_rows[0]["product_name"], "Sneakers")
+        self.assertEqual(dry_rows[0]["identification_status"], "non identifié")
+        with open(self.out_dir / "identifications.csv",
+                  encoding="utf-8", newline="") as f:
+            real_rows = list(csv.DictReader(f))
+        self.assertEqual(real_rows[0]["product_name"], "Jordan 4")
+        self.assertEqual(real_rows[0]["identification_status"], "identifié")
 
 
 if __name__ == "__main__":
