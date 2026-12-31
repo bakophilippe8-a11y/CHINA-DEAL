@@ -515,6 +515,65 @@ def normalize_identification_status(raw: object, brand: Optional[str],
     return derived
 
 
+def _iter_balanced_json_candidates(raw: str):
+    """Extrait les sous-chaînes JSON équilibrées (objets ou tableaux)."""
+    for open_ch, close_ch in (("{", "}"), ("[", "]")):
+        start = raw.find(open_ch)
+        while start != -1:
+            depth = 0
+            in_string = False
+            escaped = False
+            for pos in range(start, len(raw)):
+                char = raw[pos]
+                if in_string:
+                    if escaped:
+                        escaped = False
+                    elif char == "\\":
+                        escaped = True
+                    elif char == '"':
+                        in_string = False
+                    continue
+                if char == '"':
+                    in_string = True
+                elif char == open_ch:
+                    depth += 1
+                elif char == close_ch:
+                    depth -= 1
+                    if depth == 0:
+                        yield raw[start:pos + 1]
+                        break
+            start = raw.find(open_ch, start + 1)
+
+
+def parse_model_json(raw_text: object):
+    """
+    Parse strictement un JSON retourne par le modele :
+    JSON direct, bloc Markdown ```json ... ```, ou JSON entoure de texte.
+    Aucun champ n'est ajoute ni complete : la validation metier reste stricte.
+    """
+    text = str(raw_text or "")
+    stripped = text.strip()
+    if not stripped:
+        raise ValueError("Reponse vide : aucun JSON")
+    candidates = [stripped]
+    for match in re.finditer(r"```(?:json)?\s*([\s\S]*?)```", text,
+                             re.IGNORECASE):
+        block = match.group(1).strip()
+        if block:
+            candidates.append(block)
+    candidates.extend(_iter_balanced_json_candidates(text))
+    seen = set()
+    for candidate in candidates:
+        if candidate in seen:
+            continue
+        seen.add(candidate)
+        try:
+            return json.loads(candidate)
+        except ValueError:
+            continue
+    raise ValueError("Aucun JSON valide trouve dans la reponse")
+
+
 def load_checkpoint(output_dir: str, filename: str = DEFAULT_CHECKPOINT_FILE) -> dict:
     """Charge le checkpoint demandé ou en crée un nouveau."""
     cp_path = Path(output_dir) / filename
@@ -761,7 +820,8 @@ def call_backend(backend: str, model: str, prompt: str, image_path: Path,
                  api_key: Optional[str] = None,
                  max_retries: int = 3, retry_delay: float = 2.0,
                  opencode_transport: str = DEFAULT_OPENCODE_TRANSPORT,
-                 timeout: int = REQUEST_TIMEOUT_SECONDS) -> dict:
+                 timeout: int = REQUEST_TIMEOUT_SECONDS,
+                 log_dir: Optional[str] = None) -> dict:
     """
     Dispatch vers le backend choisi, avec le même contrat de résultat.
 
@@ -773,6 +833,7 @@ def call_backend(backend: str, model: str, prompt: str, image_path: Path,
             return ofb.call_opencode_free(
                 model, prompt, image_path,
                 transport=opencode_transport, timeout=timeout,
+                log_dir=log_dir,
             )
         except ofb.OpenCodeQuotaError as exc:
             return ofb.quota_result(exc)
@@ -1031,6 +1092,7 @@ class CatalogAnalyzer:
             max_retries=self.config.max_retries,
             retry_delay=self.config.retry_delay,
             opencode_transport=self.config.opencode_transport,
+            log_dir=self.config.output_dir,
         )
         if not api_result["success"]:
             if api_result.get("quota_exhausted"):
@@ -1063,7 +1125,7 @@ class CatalogAnalyzer:
 
         try:
             content = api_result["data"]["choices"][0]["message"]["content"]
-            parsed = json.loads(content)
+            parsed = parse_model_json(content)
             if isinstance(parsed, list):
                 shoes_data = parsed
             elif isinstance(parsed, dict):
@@ -1148,11 +1210,21 @@ class CatalogAnalyzer:
                 cost_estimate_usd=cost_retained,
             )
         except Exception as e:
+            detail = sanitize_error(str(e))
+            diag = api_result.get("generation_meta") or {}
+            excerpt = api_result.get("raw_text_excerpt")
+            if excerpt:
+                detail += f" | extrait brut: {excerpt[:300]}"
+            if diag:
+                detail += (
+                    f" | statut HTTP: {diag.get('generate_http_status')}"
+                    f" | longueur texte: {diag.get('text_len')}"
+                )
             self.logger.error("Erreur parsing pour %s: %s", image_file,
-                              sanitize_error(str(e)))
+                              sanitize_error(detail))
             return PageResult(
                 image_file, pdf_name, page_num, [], False,
-                f"Erreur parsing reponse: {sanitize_error(str(e))}",
+                f"Erreur parsing reponse: {sanitize_error(detail)}",
                 tokens_used=tokens_used,
                 cost_estimate_usd=cost_retained,
             )

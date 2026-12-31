@@ -78,7 +78,8 @@ class FakeBackend:
     """Double de call_backend : aucun reseau, aucune infeference."""
 
     def __init__(self, responses=None, cost_usd=0.0004, events=None,
-                 quota_on_call=None, retry_after_ms=3776000):
+                 quota_on_call=None, retry_after_ms=3776000,
+                 http_status=200, generation_meta=None, raw_text_excerpt=""):
         self.responses = responses
         self.cost_usd = cost_usd
         self.calls = 0
@@ -86,10 +87,14 @@ class FakeBackend:
         self.recorded = []
         self.quota_on_call = quota_on_call
         self.retry_after_ms = retry_after_ms
+        self.http_status = http_status
+        self.generation_meta = generation_meta
+        self.raw_text_excerpt = raw_text_excerpt
 
     def __call__(self, backend, model, prompt, image_path, api_key=None,
                  max_retries=3, retry_delay=2.0,
-                 opencode_transport=m.DEFAULT_OPENCODE_TRANSPORT, timeout=90):
+                 opencode_transport=m.DEFAULT_OPENCODE_TRANSPORT, timeout=90,
+                 log_dir=None):
         self.calls += 1
         self.events.append("api_call")
         self.recorded.append({
@@ -122,6 +127,9 @@ class FakeBackend:
             "error": None,
             "quota_exhausted": False,
             "retry_after_ms": None,
+            "http_status": self.http_status,
+            "generation_meta": self.generation_meta,
+            "raw_text_excerpt": self.raw_text_excerpt,
         }
 
 
@@ -611,8 +619,12 @@ class OpenCodeFreeBackendTests(unittest.TestCase):
         requests = []
 
         def fake_request_json(url, username, password, payload=None,
-                              method="GET", timeout=ofb.DEFAULT_TIMEOUT_SECONDS):
+                              method="GET", timeout=ofb.DEFAULT_TIMEOUT_SECONDS,
+                              meta=None):
             requests.append((url, method, payload, username, bool(password)))
+            if meta is not None:
+                meta["http_status"] = 200
+                meta["content_type"] = "application/json"
             if url.endswith("/api/session"):
                 return {"data": {"id": "ses_test_offline"}}
             return {"data": {
@@ -1092,6 +1104,195 @@ class CommercialIdentificationTests(unittest.TestCase):
             real_rows = list(csv.DictReader(f))
         self.assertEqual(real_rows[0]["product_name"], "Jordan 4")
         self.assertEqual(real_rows[0]["identification_status"], "identifié")
+
+
+class ResponseRecoveryTests(unittest.TestCase):
+    """Recuperation, journalisation securisee et parsing tolerant des reponses."""
+
+    def setUp(self):
+        self._orig_backend = m.call_backend
+        self.tmp = tempfile.TemporaryDirectory()
+        self.images_dir, self.out_dir = make_synthetic_dataset(
+            Path(self.tmp.name), 1
+        )
+        self.analyzer = None
+
+    def tearDown(self):
+        m.call_backend = self._orig_backend
+        if self.analyzer:
+            self.analyzer.close()
+        self.tmp.cleanup()
+
+    def process_content(self, content, **fake_kwargs):
+        m.call_backend = FakeBackend(responses=content, **fake_kwargs)
+        self.analyzer = m.CatalogAnalyzer(
+            make_config(self.images_dir, self.out_dir)
+        )
+        entry = m.read_index(str(self.images_dir))[0]
+        return self.analyzer.process_image(entry, None)
+
+    def test_parse_json_direct(self):
+        payload = {"shoes": [{"product_name": "Jordan 4"}]}
+        self.assertEqual(m.parse_model_json(json.dumps(payload)), payload)
+
+    def test_parse_json_markdown_fence(self):
+        fenced = '```json\n{"shoes": [{"product_name": "Jordan 4"}]}\n```'
+        self.assertEqual(
+            m.parse_model_json(fenced),
+            {"shoes": [{"product_name": "Jordan 4"}]},
+        )
+
+    def test_parse_json_with_surrounding_text(self):
+        raw = (
+            "Voici l'identification du catalogue :\n"
+            '{"shoes": [{"product_name": "Adidas Samba", "brand": "Adidas", '
+            '"model": "Samba"}]}\n'
+            "Fin de l'analyse."
+        )
+        result = self.process_content(raw)
+        self.assertTrue(result.api_success)
+        self.assertEqual(result.shoes[0].product_name, "Adidas Samba")
+        self.assertEqual(result.shoes[0].identification_status, "identifié")
+        # Validation metier stricte : aucun champ invente.
+        self.assertEqual(result.shoes[0].gender, "Inconnu")
+
+    def test_empty_response_fails_with_diagnostic(self):
+        with self.assertRaises(ValueError) as ctx:
+            m.parse_model_json("")
+        self.assertIn("Reponse vide", str(ctx.exception))
+        result = self.process_content(
+            "", generation_meta={"generate_http_status": 200, "text_len": 0},
+            raw_text_excerpt="",
+        )
+        self.assertFalse(result.api_success)
+        self.assertIn("Reponse vide", result.error_message)
+        self.assertIn("statut HTTP: 200", result.error_message)
+        self.assertIn("longueur texte: 0", result.error_message)
+
+    def test_malformed_response_fails_without_inventing_data(self):
+        with self.assertRaises(ValueError) as ctx:
+            m.parse_model_json("réponse sans JSON valide { cassé")
+        self.assertIn("Aucun JSON valide", str(ctx.exception))
+        result = self.process_content("réponse sans JSON valide { cassé")
+        self.assertFalse(result.api_success)
+        self.assertEqual(result.shoes, [])
+        self.assertIn("Erreur parsing", result.error_message)
+
+    def test_http_error_is_logged_without_secrets(self):
+        body = json.dumps({
+            "error": {"type": "FreeUsageLimitError",
+                      "message": "Free usage limit reached"},
+            "retryAfterMs": 3776000,
+            "password": "super-secret-value",
+        }).encode("utf-8")
+
+        def fake_urlopen(*a, **kw):
+            raise urllib.error.HTTPError(
+                "http://127.0.0.1:28894/api/session", 429,
+                "Too Many Requests", {}, io.BytesIO(body),
+            )
+
+        orig = ofb.urllib.request.urlopen
+        ofb.urllib.request.urlopen = fake_urlopen
+        try:
+            with self.assertRaises(ofb.OpenCodeQuotaError):
+                ofb.call_opencode_free(
+                    "opencode/hy4-flash-free", "Prompt",
+                    self.images_dir / "synthetic_page_1.jpg",
+                    log_dir=str(self.out_dir),
+                )
+        finally:
+            ofb.urllib.request.urlopen = orig
+        log = (self.out_dir / ofb.RAW_RESPONSE_LOG).read_text(encoding="utf-8")
+        self.assertIn('"http_status": 429', log)
+        self.assertNotIn("super-secret-value", log)
+        self.assertNotIn("data:image/jpeg;base64", log)
+
+    def test_incomplete_generation_events_are_logged(self):
+        calls = []
+
+        def fake_request_json(url, username, password, payload=None,
+                              method="GET", timeout=ofb.DEFAULT_TIMEOUT_SECONDS,
+                              meta=None):
+            calls.append((url, method))
+            if meta is not None:
+                meta["http_status"] = 200
+            if url.endswith("/api/session"):
+                return {"data": {"id": "ses_offline_incomplete"}}
+            # Payload de generation incomplet : aucune cle "text".
+            return {"data": {"tokens": {"input": 10}}}
+
+        orig = ofb._request_json
+        ofb._request_json = fake_request_json
+        try:
+            result = ofb.call_opencode_free(
+                "opencode/hy4-flash-free", "Prompt",
+                self.images_dir / "synthetic_page_1.jpg",
+                log_dir=str(self.out_dir),
+            )
+        finally:
+            ofb._request_json = orig
+        self.assertEqual(result["http_status"], 200)
+        self.assertEqual(result["generation_meta"]["text_len"], 0)
+        self.assertEqual(result["generation_meta"]["data_keys"], ["tokens"])
+        self.assertEqual(result["data"]["choices"][0]["message"]["content"], "")
+        log_lines = (self.out_dir / ofb.RAW_RESPONSE_LOG).read_text(
+            encoding="utf-8"
+        ).strip().splitlines()
+        logged = json.loads(log_lines[-1])
+        self.assertEqual(logged["http_status"], 200)
+        self.assertEqual(logged["raw_text_len"], 0)
+        self.assertEqual(logged["meta"]["text_len"], 0)
+
+    def test_raw_log_never_contains_base64_or_credentials(self):
+        secret_b64 = base64.b64encode(b"\xff\xd8\xff" + b"A" * 200).decode("ascii")
+        raw = (
+            "data:image/jpeg;base64," + secret_b64 + "\n"
+            "Authorization: Bearer abc123def456\n"
+            "api_key=sk-super-secret-999\n"
+            + ("Q" * 120) + "\n"
+            "Voici le JSON : {\"shoes\": []}"
+        )
+        sanitized = ofb.sanitize_model_text(raw)
+        self.assertNotIn(secret_b64, sanitized)
+        self.assertNotIn("abc123def456", sanitized)
+        self.assertNotIn("sk-super-secret-999", sanitized)
+        self.assertNotIn("Q" * 120, sanitized)
+        self.assertIn("[IMAGE_BASE64_REDACTED]", sanitized)
+        self.assertIn("[REDACTED]", sanitized)
+
+        ofb.log_generation_diagnostic(
+            str(self.out_dir), raw, 200,
+            {"text_len": len(raw), "password": "hidden", "sessionID": "ses_x"},
+        )
+        log = (self.out_dir / ofb.RAW_RESPONSE_LOG).read_text(encoding="utf-8")
+        self.assertNotIn(secret_b64, log)
+        self.assertNotIn("hidden", log)
+        self.assertNotIn("ses_x", log)
+        self.assertNotIn("password", log)
+        self.assertIn('"http_status": 200', log)
+
+    def test_tolerant_parsing_keeps_strict_business_validation(self):
+        fenced = (
+            "Analyse terminee.\n```json\n"
+            '{"shoes": [{"product_name": "Jordan 4", "brand": "Jordan", '
+            '"model": "Jordan 4", "product_type": "baskets", '
+            '"gender": "Homme", "identification_status": "identifié"}]}\n```\n'
+            "Fin."
+        )
+        result = self.process_content(fenced)
+        self.assertTrue(result.api_success)
+        self.assertEqual(len(result.shoes), 1)
+        self.assertEqual(result.shoes[0].product_name, "Jordan 4")
+        self.assertEqual(result.shoes[0].product_type, "Sneakers")
+        self.assertEqual(result.shoes[0].verification_status,
+                         m.ShoeStatus.NOT_IDENTIFIED)
+        self.assertIsNone(result.shoes[0].commercial_confirmation)
+
+        # Un JSON valide mais sans liste 'shoes' reste refuse (aucune invention).
+        bad = self.process_content('{"autre": 1}')
+        self.assertFalse(bad.api_success)
+        self.assertIn("Format JSON inattendu", bad.error_message)
 
 
 if __name__ == "__main__":

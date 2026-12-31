@@ -26,6 +26,7 @@ import subprocess
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -34,6 +35,7 @@ OPENCODE_PROVIDER_ID = "opencode"
 OPENCODE_MODEL_ID = "hy4-flash-free"
 DEFAULT_OPENCODE_TRANSPORT = "local-api"
 OPENCODE_TRANSPORTS = ("local-api", "cli-jsonl")
+RAW_RESPONSE_LOG = "hy4_raw_responses.log"
 
 MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 Mo par image
 DEFAULT_TIMEOUT_SECONDS = 120
@@ -68,11 +70,62 @@ class JsonlResponse:
     retry_after_ms: Optional[int] = None
 
 
-def sanitize_text(message: str, max_len: int = 500) -> str:
-    """Tronque et neutralise un message d'erreur sans jamais inclure de secret."""
+def sanitize_text(message: object, max_len: int = 500) -> str:
+    """Tronque et neutralise un message sans jamais inclure de secret ni de Base64."""
+    cleaned = str(message or "")
+    cleaned = re.sub(r"data:[^\s\"']*;base64,[A-Za-z0-9+/=]+",
+                     "[IMAGE_BASE64_REDACTED]", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"(Bearer\s+)[A-Za-z0-9._\-]+", r"\1[REDACTED]",
-                     str(message), flags=re.IGNORECASE)
+                     cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(
+        r"(\b(?:password|api[_-]?key|token|secret)\b[\"']?\s*[:=]\s*[\"']?)"
+        r"[^\s,;}\"']+",
+        r"\1[REDACTED]", cleaned, flags=re.IGNORECASE,
+    )
     return cleaned[:max_len]
+
+
+def sanitize_model_text(text: object, max_len: int = 4000) -> str:
+    """
+    Neutralise le texte brut du modele avant journalisation :
+    data URL Base64, blobs Base64 longs, Bearer et affectations de secrets.
+    """
+    cleaned = sanitize_text(text, max_len=max_len + 1000)
+    cleaned = re.sub(r"[A-Za-z0-9+/]{80,}={0,2}",
+                     "[BASE64_REDACTED]", cleaned)
+    return cleaned[:max_len] + ("...[TRUNC]" if len(cleaned) > max_len else "")
+
+
+def log_generation_diagnostic(log_dir: Optional[str], raw_text: object,
+                              status: Optional[int],
+                              meta: Optional[dict] = None) -> None:
+    """
+    Ajoute une ligne JSONL diagnostique (texte brut neutralise, statut HTTP,
+    metadonnees sans identifiants ni authentification). Ne jamais ecrire de
+    Base64 image ni de mot de passe.
+    """
+    if not log_dir:
+        return
+    safe_meta = {}
+    for key, value in (meta or {}).items():
+        if re.search(r"key|pass|secret|auth|session|token", key, re.IGNORECASE):
+            continue
+        safe_meta[key] = (
+            value if value is None or isinstance(value, (int, float, bool))
+            else sanitize_text(value, 200)
+        )
+    entry = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "model": OPENCODE_FREE_MODEL,
+        "http_status": status,
+        "raw_text_len": len(str(raw_text or "")),
+        "raw_text": sanitize_model_text(raw_text),
+        "meta": safe_meta,
+    }
+    path = Path(log_dir) / RAW_RESPONSE_LOG
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
 def validate_opencode_model(model: str) -> str:
@@ -177,7 +230,8 @@ class OpenCodeHttpError(OpenCodeBackendError):
 def _request_json(url: str, username: str, password: str,
                   payload: Optional[dict] = None,
                   method: str = "GET",
-                  timeout: int = DEFAULT_TIMEOUT_SECONDS) -> dict:
+                  timeout: int = DEFAULT_TIMEOUT_SECONDS,
+                  meta: Optional[dict] = None) -> dict:
     """Appelle le service local avec Basic auth, sans jamais logger le secret."""
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     token = base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")
@@ -190,6 +244,12 @@ def _request_json(url: str, username: str, password: str,
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if meta is not None:
+                meta["http_status"] = getattr(resp, "status", None)
+                meta["content_type"] = (
+                    resp.headers.get("Content-Type")
+                    if hasattr(resp, "headers") else None
+                )
             raw = resp.read().decode("utf-8", errors="replace").strip()
             return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as exc:
@@ -301,10 +361,11 @@ def find_opencode_cli() -> str:
 
 
 def _call_local_api(model: str, prompt: str, image_path: Path,
-                    timeout: int) -> dict:
+                    timeout: int, log_dir: Optional[str] = None) -> dict:
     """Transport principal : data URL JPEG explicite via l'API locale."""
     attachment = build_file_attachment(image_path)
     url, username, password = _service_credentials()
+    session_meta = {}
     created = _request_json(
         f"{url}/api/session", username, password,
         {
@@ -314,18 +375,39 @@ def _call_local_api(model: str, prompt: str, image_path: Path,
             },
             "title": "CHINA DEAL - analyse catalogue",
         },
-        method="POST", timeout=timeout,
+        method="POST", timeout=timeout, meta=session_meta,
     )
     session_id = (created.get("data") or {}).get("id")
     if not session_id:
+        log_generation_diagnostic(
+            log_dir, "", session_meta.get("http_status"),
+            {"error": "creation de session sans identifiant",
+             "response_keys": sorted(created.keys())},
+        )
         raise OpenCodeBackendError("Creation de session OpenCode sans identifiant.")
+    gen_meta = {}
     generated = _request_json(
         f"{url}/api/session/{session_id}/generate", username, password,
         {"prompt": prompt, "files": [attachment]},
-        method="POST", timeout=timeout,
+        method="POST", timeout=timeout, meta=gen_meta,
     )
-    data = generated.get("data") or {}
-    text = str(data.get("text", ""))
+    raw_data = generated.get("data")
+    data = raw_data if isinstance(raw_data, dict) else {}
+    raw_text = data.get("text")
+    text = "" if raw_text is None else str(raw_text)
+    generation_meta = {
+        "session_http_status": session_meta.get("http_status"),
+        "generate_http_status": gen_meta.get("http_status"),
+        "content_type": gen_meta.get("content_type"),
+        "response_keys": sorted(generated.keys()),
+        "data_keys": sorted(data.keys()),
+        "tokens": data.get("tokens"),
+        "cost": data.get("cost"),
+        "text_len": len(text),
+    }
+    log_generation_diagnostic(
+        log_dir, text, gen_meta.get("http_status"), generation_meta
+    )
     return {
         "success": True,
         "data": {"choices": [{"message": {"content": text}}]},
@@ -334,11 +416,14 @@ def _call_local_api(model: str, prompt: str, image_path: Path,
         "error": None,
         "quota_exhausted": False,
         "retry_after_ms": None,
+        "http_status": gen_meta.get("http_status"),
+        "generation_meta": generation_meta,
+        "raw_text_excerpt": sanitize_model_text(text, 500),
     }
 
 
 def _call_cli_jsonl(model: str, prompt: str, image_path: Path,
-                    timeout: int) -> dict:
+                    timeout: int, log_dir: Optional[str] = None) -> dict:
     """Transport optionnel : CLI `--format json`, extraction des evenements JSONL."""
     cmd = [
         find_opencode_cli(), "run",
@@ -358,6 +443,15 @@ def _call_cli_jsonl(model: str, prompt: str, image_path: Path,
             f"Invocation CLI OpenCode impossible: {sanitize_text(exc)}"
         ) from None
     parsed = parse_opencode_jsonl(proc.stdout)
+    cli_meta = {
+        "cli_returncode": proc.returncode,
+        "tokens_used": parsed.tokens_used,
+        "cost_usd": parsed.cost_usd,
+        "text_len": len(parsed.text),
+        "error_message": parsed.error_message,
+        "quota_exhausted": parsed.quota_exhausted,
+    }
+    log_generation_diagnostic(log_dir, parsed.text, None, cli_meta)
     if parsed.quota_exhausted:
         raise OpenCodeQuotaError(
             parsed.error_message or "Quota gratuit OpenCode epuise.",
@@ -377,17 +471,22 @@ def _call_cli_jsonl(model: str, prompt: str, image_path: Path,
         "error": None,
         "quota_exhausted": False,
         "retry_after_ms": None,
+        "http_status": None,
+        "generation_meta": cli_meta,
+        "raw_text_excerpt": sanitize_model_text(parsed.text, 500),
     }
 
 
 def call_opencode_free(model: str, prompt: str, image_path: Path,
                        transport: str = DEFAULT_OPENCODE_TRANSPORT,
-                       timeout: int = DEFAULT_TIMEOUT_SECONDS) -> dict:
+                       timeout: int = DEFAULT_TIMEOUT_SECONDS,
+                       log_dir: Optional[str] = None) -> dict:
     """
     Appelle le modele gratuit verrouille, sans retry ni basculement de modele.
 
     Retourne le meme contrat de resultat que `call_openrouter_api`, avec en
-    plus `quota_exhausted` et `retry_after_ms` pour la gestion de reprise.
+    plus `quota_exhausted`, `retry_after_ms`, `http_status`, `generation_meta`
+    et `raw_text_excerpt` pour le diagnostic.
     """
     validate_opencode_model(model)
     if transport not in OPENCODE_TRANSPORTS:
@@ -396,9 +495,13 @@ def call_opencode_free(model: str, prompt: str, image_path: Path,
         )
     try:
         if transport == "local-api":
-            return _call_local_api(model, prompt, image_path, timeout)
-        return _call_cli_jsonl(model, prompt, image_path, timeout)
+            return _call_local_api(model, prompt, image_path, timeout, log_dir)
+        return _call_cli_jsonl(model, prompt, image_path, timeout, log_dir)
     except OpenCodeHttpError as exc:
+        log_generation_diagnostic(
+            log_dir, "", exc.status,
+            {"error": sanitize_text(str(exc)), "retry_after_ms": exc.retry_after_ms},
+        )
         if is_free_limit_error(exc.status, exc.body):
             raise OpenCodeQuotaError(
                 f"Quota gratuit OpenCode epuise (HTTP {exc.status}): "
@@ -407,6 +510,17 @@ def call_opencode_free(model: str, prompt: str, image_path: Path,
                 status_code=exc.status,
             ) from None
         raise OpenCodeBackendError(sanitize_text(str(exc))) from None
+    except OpenCodeQuotaError as exc:
+        log_generation_diagnostic(
+            log_dir, "", exc.status_code,
+            {"error": sanitize_text(str(exc)), "retry_after_ms": exc.retry_after_ms},
+        )
+        raise
+    except OpenCodeBackendError as exc:
+        log_generation_diagnostic(
+            log_dir, "", None, {"error": sanitize_text(str(exc))}
+        )
+        raise
 
 
 def quota_result(exc: OpenCodeQuotaError) -> dict:
