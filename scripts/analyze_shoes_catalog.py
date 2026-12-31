@@ -3,16 +3,30 @@
 """
 Script d'analyse visuelle du catalogue chaussures CHINA DEAL.
 
-Prépare l'envoi d'images JPG à OpenRouter (modèle vision) via une API
-compatible OpenAI. Aucune image n'est rendue publique : l'encodage base64
-est effectué en mémoire uniquement.
+Deux backends sont disponibles :
+- `opencode-free` (PAR DÉFAUT) : utilise exclusivement `opencode/hy4-flash-free`
+  via le service OpenCode local, sans clé API personnelle ni dépendance à
+  OpenRouter. L'image JPG est transmise en data URL `data:image/jpeg;base64,...`
+  avec vérification de ses octets magiques (MIME explicite, sans passer par
+  `--file`). Un quota épuisé (429 / `provider.free-limit`) arrête immédiatement
+  le traitement, sans nouvel essai ni changement de modèle, et permet une
+  reprise exacte au checkpoint.
+- `openrouter` (héritage, optionnel) : appelle une API compatible OpenAI avec
+  `OPENROUTER_API_KEY` et un contrôle budgétaire conservateur.
+
+Aucune image n'est rendue publique : l'encodage base64 est effectué en mémoire
+uniquement.
 
 UTILISATION :
 - Simulation (MODE PAR DÉFAUT, aucun appel réseau, aucune dépense, aucune clé) :
       python scripts\analyze_shoes_catalog.py --test --test-limit 5
   Les fichiers générés sont isolés : checkpoint_dry_run.json, *_dry_run.*.
-- Analyse réelle (appels à OpenRouter, uniquement après configuration explicite) :
+- Analyse réelle avec Hy4.1 Flash Free (après autorisation explicite) :
       python scripts\analyze_shoes_catalog.py --live --max-cost 10
+  Aucune clé API requise pour `opencode-free` ; le service OpenCode local doit
+  être démarré (`opencode service status`).
+- Analyse réelle avec l'backend hérité OpenRouter :
+      python scripts\analyze_shoes_catalog.py --live --backend openrouter
   Exige la variable d'environnement OPENROUTER_API_KEY (jamais dans le chat).
 - Il n'existe PAS d'option --dry-run : la simulation est implicite dès que
   --live est absent. Ajouter --dry-run provoque une erreur d'arguments.
@@ -20,7 +34,8 @@ UTILISATION :
 RESTRICTIONS :
 - Sans --live, le script ne fait AUCUN appel réseau, n'utilise AUCUNE clé
   API et n'engage AUCUNE dépense.
-- L'envoi réel exige --live ET la variable d'environnement OPENROUTER_API_KEY.
+- `--live --backend opencode-free` n'exige AUCUNE clé API personnelle et ne
+  bascule JAMAIS vers un autre modèle.
 - Aucun fichier du site CHINA DEAL n'est modifié.
 - Aucune donnée Supabase n'est modifiée.
 - Aucune image originale n'est supprimée ni modifiée.
@@ -28,12 +43,14 @@ RESTRICTIONS :
 
 DÉPENDANCES : aucune installation requise (bibliothèque standard Python).
 
-RISQUE BUDGÉTAIRE : le plafond configuré n'est pas une garantie absolue.
-L'API OpenRouter facture à l'issue de chaque appel et `usage.cost` peut être
-absent, nul ou différé. Le script contrôle le budget AVANT chaque appel avec
-une estimation conservatrice et une marge de sécurité, puis met à jour le
-coût cumulé après chaque réponse ; il s'arrête dès que le plafond effectif
-est atteint, mais ne peut pas empêcher une facturation postérieure inconnue.
+RISQUE BUDGÉTAIRE (backend openrouter) : le plafond configuré n'est pas une
+garantie absolue. L'API OpenRouter facture à l'issue de chaque appel et
+`usage.cost` peut être absent, nul ou différé. Le script contrôle le budget
+AVANT chaque appel avec une estimation conservatrice et une marge de sécurité,
+puis met à jour le coût cumulé après chaque réponse ; il s'arrête dès que le
+plafond effectif est atteint, mais ne peut pas empêcher une facturation
+postérieure inconnue. Le backend `opencode-free` a un coût nul et utilise
+plutôt la détection de quota comme arrêt de sécurité.
 
 ISOLATION DRY-RUN : le mode simulation utilise un checkpoint et des exports
 dédiés (`checkpoint_dry_run.json`, `*_dry_run.*`). Il ne modifie jamais le
@@ -63,6 +80,9 @@ from typing import Dict, List, Optional
 from urllib.error import HTTPError, URLError
 from urllib import request as urllib_request
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import opencode_free_backend as ofb  # noqa: E402
+
 # ---------------------------------------------------------------------------
 # Configuration par défaut
 # ---------------------------------------------------------------------------
@@ -88,9 +108,18 @@ DRY_RUN_RESULTS_JSON = "identifications_dry_run.json"
 DRY_RUN_SUMMARY_MD = "rapport_global_dry_run.md"
 DRY_RUN_ERRORS_LOG = "errors_dry_run.log"
 
+BACKEND_OPENCODE_FREE = "opencode-free"
+BACKEND_OPENROUTER = "openrouter"
+SUPPORTED_BACKENDS = (BACKEND_OPENCODE_FREE, BACKEND_OPENROUTER)
+DEFAULT_BACKEND = BACKEND_OPENCODE_FREE
+OPENCODE_FREE_MODEL = ofb.OPENCODE_FREE_MODEL
+DEFAULT_OPENCODE_TRANSPORT = ofb.DEFAULT_OPENCODE_TRANSPORT
+OPENCODE_TRANSPORTS = ofb.OPENCODE_TRANSPORTS
+
 OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
-DEFAULT_MODEL = "google/gemini-2.5-flash"
+DEFAULT_OPENROUTER_MODEL = "google/gemini-2.5-flash"
+DEFAULT_MODEL = OPENCODE_FREE_MODEL
 
 # Estimations par image (vision) et par réponse texte.
 # Ces tarifs sont indicatifs : utiliser --check-tariffs avant un traitement payant.
@@ -195,6 +224,8 @@ class PageResult:
     error_message: Optional[str] = None
     tokens_used: Optional[int] = None
     cost_estimate_usd: Optional[float] = None
+    quota_exhausted: bool = False
+    retry_after_ms: Optional[int] = None
 
 
 @dataclass
@@ -208,6 +239,8 @@ class AnalysisConfig:
     test_mode: bool
     test_limit: int
     dry_run: bool
+    backend: str = DEFAULT_BACKEND
+    opencode_transport: str = DEFAULT_OPENCODE_TRANSPORT
     max_retries: int = 3
     retry_delay: float = 2.0
     delay_between_calls: float = 0.5
@@ -477,12 +510,16 @@ def effective_budget_cap(max_cost_usd: float, safety_margin: float) -> float:
 
 def conservative_call_cost(model: str, input_price: float,
                            output_price: float,
-                           api_cost: Optional[float]) -> tuple:
+                           api_cost: Optional[float],
+                           free_tier: bool = False) -> tuple:
     """
     Retourne (cout_retenu, cout_reel_connu).
-    Si l'API ne fournit pas de coût réel exploitable (None ou 0), on retient
-    l'estimation conservatrice afin de ne pas sous-estimer le cumul.
+    Pour le backend gratuit `opencode-free`, le coût est nul par définition.
+    Sinon, si l'API ne fournit pas de coût réel exploitable (None ou 0), on
+    retient l'estimation conservatrice afin de ne pas sous-estimer le cumul.
     """
+    if free_tier:
+        return 0.0, True
     if api_cost is not None:
         try:
             value = float(api_cost)
@@ -567,6 +604,45 @@ def call_openrouter_api(
     }
 
 
+def call_backend(backend: str, model: str, prompt: str, image_path: Path,
+                 api_key: Optional[str] = None,
+                 max_retries: int = 3, retry_delay: float = 2.0,
+                 opencode_transport: str = DEFAULT_OPENCODE_TRANSPORT,
+                 timeout: int = REQUEST_TIMEOUT_SECONDS) -> dict:
+    """
+    Dispatch vers le backend choisi, avec le même contrat de résultat.
+
+    `opencode-free` ne fait aucun retry, n'utilise aucune clé et ne bascule
+    jamais vers un autre modèle : un quota épuisé remonte `quota_exhausted`.
+    """
+    if backend == BACKEND_OPENCODE_FREE:
+        try:
+            return ofb.call_opencode_free(
+                model, prompt, image_path,
+                transport=opencode_transport, timeout=timeout,
+            )
+        except ofb.OpenCodeQuotaError as exc:
+            return ofb.quota_result(exc)
+        except ofb.OpenCodeBackendError as exc:
+            return {
+                "success": False,
+                "data": None,
+                "tokens_used": 0,
+                "cost_usd": 0.0,
+                "error": ofb.sanitize_text(str(exc)),
+                "quota_exhausted": False,
+                "retry_after_ms": None,
+            }
+    if backend == BACKEND_OPENROUTER:
+        image_b64 = encode_image_base64(image_path)
+        messages = build_api_messages(image_b64, prompt)
+        return call_openrouter_api(
+            api_key, model, messages,
+            max_retries=max_retries, retry_delay=retry_delay,
+        )
+    raise ValueError(f"Backend inconnu: {sanitize_error(backend)}")
+
+
 # ---------------------------------------------------------------------------
 # Prompt du modèle de vision
 # ---------------------------------------------------------------------------
@@ -608,7 +684,19 @@ Aucun texte autour du JSON, aucun bloc markdown.
 
 class CatalogAnalyzer:
     def __init__(self, config: AnalysisConfig):
+        if config.backend not in SUPPORTED_BACKENDS:
+            raise ValueError(f"Backend non pris en charge: {sanitize_error(config.backend)}")
+        if config.backend == BACKEND_OPENCODE_FREE:
+            if config.opencode_transport not in OPENCODE_TRANSPORTS:
+                raise ValueError(
+                    f"Transport OpenCode inconnu: {sanitize_error(config.opencode_transport)}"
+                )
+            config.model = ofb.validate_opencode_model(config.model)
         self.config = config
+        self.free_tier = config.backend == BACKEND_OPENCODE_FREE
+        self.stopped_by_quota = False
+        self.quota_blocked_image: Optional[str] = None
+        self.quota_retry_after_ms: Optional[int] = None
         self.checkpoint_file = (
             DEFAULT_DRY_RUN_CHECKPOINT_FILE if config.dry_run
             else DEFAULT_CHECKPOINT_FILE
@@ -622,17 +710,18 @@ class CatalogAnalyzer:
         self.effective_cap = effective_budget_cap(
             config.max_cost_usd, config.safety_margin
         )
-        # Tarifs réels utilisés dès qu'ils sont disponibles (public, sans clé).
-        # Uniquement sur demande explicite ou en mode --live (jamais en test hors ligne).
-        if config.check_tariffs:
+        # Tarifs réels utilisés uniquement pour le backend payant OpenRouter.
+        if config.check_tariffs and not self.free_tier:
             self.input_price, self.output_price, note = get_pricing(
                 config.model, self.input_price, self.output_price
             )
             self.logger.info("Tarifs: %s", note)
             print(f"Tarifs: {note}")
         self.logger.info(
-            "Plafond configure %.6f USD, marge %.0f%%, plafond operationnel %.6f USD",
-            config.max_cost_usd, config.safety_margin * 100, self.effective_cap
+            "Backend %s, modele %s ; plafond configure %.6f USD, "
+            "marge %.0f%%, plafond operationnel %.6f USD",
+            config.backend, config.model, config.max_cost_usd,
+            config.safety_margin * 100, self.effective_cap
         )
 
     def _setup_logger(self) -> logging.Logger:
@@ -731,9 +820,7 @@ class CatalogAnalyzer:
             return PageResult(image_file, pdf_name, page_num, [], False,
                               sanitize_error(str(e)))
 
-        messages = build_api_messages(image_b64, VISION_PROMPT)
-
-        if self.config.dry_run or not api_key:
+        if self.config.dry_run:
             self.logger.info("[DRY RUN] Traitement simule: %s", image_file)
             time.sleep(0.02)
             fake = ShoeRecord(
@@ -763,21 +850,34 @@ class CatalogAnalyzer:
                 cost_estimate_usd=0.0,
             )
 
-        api_result = call_openrouter_api(
-            api_key, self.config.model, messages,
+        api_result = call_backend(
+            self.config.backend, self.config.model, VISION_PROMPT, image_path,
+            api_key=api_key,
             max_retries=self.config.max_retries,
             retry_delay=self.config.retry_delay,
+            opencode_transport=self.config.opencode_transport,
         )
         if not api_result["success"]:
+            if api_result.get("quota_exhausted"):
+                self.logger.warning(
+                    "QUOTA GRATUIT EPUISE pour %s : arret immediat, "
+                    "aucun nouvel essai ni changement de modele.",
+                    image_file,
+                )
+                return PageResult(
+                    image_file, pdf_name, page_num, [], False,
+                    api_result["error"], quota_exhausted=True,
+                    retry_after_ms=api_result.get("retry_after_ms"),
+                )
             self.logger.error("Erreur API pour %s: %s", image_file, api_result["error"])
             return PageResult(image_file, pdf_name, page_num, [], False,
                               api_result["error"])
 
         # L'appel API a réussi : son coût est facturable même si le parsing
-        # de la réponse échoue ensuite. On le calcule donc AVANT tout parsing.
+        # de la réponse échoue ensuite. Le backend gratuit a un coût nul.
         cost_retained, cost_known = conservative_call_cost(
             self.config.model, self.input_price, self.output_price,
-            api_result.get("cost_usd"),
+            api_result.get("cost_usd"), free_tier=self.free_tier,
         )
         tokens_used = api_result.get("tokens_used", 0)
         if not cost_known:
@@ -864,7 +964,8 @@ class CatalogAnalyzer:
         results: List[PageResult] = []
         for i, entry in enumerate(images):
             per_call_cost, _ = conservative_call_cost(
-                self.config.model, self.input_price, self.output_price, None
+                self.config.model, self.input_price, self.output_price, None,
+                free_tier=self.free_tier,
             )
             if (self.total_cost_usd >= self.effective_cap or
                     self.total_cost_usd + per_call_cost > self.effective_cap):
@@ -901,6 +1002,24 @@ class CatalogAnalyzer:
                 save_checkpoint(self.config.output_dir, self.checkpoint, self.checkpoint_file)
                 self.logger.info("Succes: %s - %d chaussure(s)",
                                  result.image_file, len(result.shoes))
+            elif result.quota_exhausted:
+                # Quota gratuit epuise : ni succes ni echec permanent.
+                # La page reste a traiter exactement au meme rang a la reprise.
+                self.stopped_by_quota = True
+                self.quota_blocked_image = key
+                self.quota_retry_after_ms = result.retry_after_ms
+                self.checkpoint["quota_blocked_image"] = key
+                self.checkpoint["quota_blocked_at"] = utc_now()
+                self.checkpoint["quota_retry_after_ms"] = result.retry_after_ms
+                save_checkpoint(self.config.output_dir, self.checkpoint, self.checkpoint_file)
+                quota_msg = (
+                    f"QUOTA GRATUIT EPUISE sur {result.image_file} : "
+                    "arret immediat, aucun nouvel essai ni changement de modele. "
+                    f"Reprise a partir de {key}."
+                )
+                self.logger.warning(quota_msg)
+                print(quota_msg)
+                break
             else:
                 if key not in self.checkpoint["failed_images"]:
                     self.checkpoint["failed_images"].append(key)
@@ -971,12 +1090,16 @@ class CatalogAnalyzer:
                     "generated_at": utc_now(),
                     "result_type": "SIMULATION (dry-run, aucune analyse reelle)"
                     if self.config.dry_run else "ANALYSE REELLE",
-                    "model": self.config.model,
                     "dry_run": self.config.dry_run,
                     "total_images_processed": len(self.checkpoint["processed_images"]),
                     "failed_images": failed_count,
                     "total_shoes_detected": len(json_results),
                     "total_cost_usd": round(self.total_cost_usd, 6),
+                    "backend": self.config.backend,
+                    "model": self.config.model,
+                    "stopped_by_quota": self.stopped_by_quota,
+                    "quota_blocked_image": self.quota_blocked_image,
+                    "quota_retry_after_ms": self.quota_retry_after_ms,
                     "shoes": json_results,
                 },
                 f, ensure_ascii=False, indent=2,
@@ -1001,10 +1124,14 @@ class CatalogAnalyzer:
             else "Resultats d'analyse reelle.",
             "",
             f"Genere le : {utc_now()}",
+            f"Backend : {self.config.backend}",
             f"Modele utilise : {self.config.model}",
             f"Mode simulation : {self.config.dry_run}",
             f"Images traitees avec succes : {len(self.checkpoint['processed_images'])}",
             f"Images en echec : {failed_count}",
+            f"Arret sur quota gratuit : {self.stopped_by_quota}"
+            + (f" (reprise a `{self.quota_blocked_image}`)"
+               if self.stopped_by_quota else ""),
             f"Chaussures detectees : {len(json_results)}",
             f"Cout total estime : {self.total_cost_usd:.6f} USD",
             "",
@@ -1041,6 +1168,9 @@ class CatalogAnalyzer:
             "summary_path": str(summary_path),
             "total_shoes": len(json_results),
             "total_cost_usd": round(self.total_cost_usd, 6),
+            "stopped_by_quota": self.stopped_by_quota,
+            "quota_blocked_image": self.quota_blocked_image,
+            "quota_retry_after_ms": self.quota_retry_after_ms,
         }
 
 
@@ -1052,22 +1182,34 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description=(
             "Analyse visuelle catalogue chaussures CHINA DEAL. "
-            "Par defaut : simulation locale, aucun appel OpenRouter. "
-            "Ajouter --live pour autoriser les veritables appels API "
-            "(exige OPENROUTER_API_KEY)."
+            "Par defaut : simulation locale, aucun appel reseau. "
+            "Ajouter --live pour autoriser l'analyse reelle avec "
+            f"{OPENCODE_FREE_MODEL} (backend opencode-free, aucune cle API)."
         ),
         epilog=(
             "Exemple simulation : python scripts\\analyze_shoes_catalog.py "
-            "--test --test-limit 5 | Exemple reel : "
-            "python scripts\\analyze_shoes_catalog.py --live --max-cost 10"
+            "--test --test-limit 5 | Exemple reel (gratuit) : "
+            "python scripts\\analyze_shoes_catalog.py --live --max-cost 10 | "
+            "Exemple reel (heritage OpenRouter) : "
+            "python scripts\\analyze_shoes_catalog.py --live --backend openrouter"
         ),
     )
     parser.add_argument("--images-dir", default=DEFAULT_IMAGES_DIR)
     parser.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIR)
-    parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument("--backend", choices=SUPPORTED_BACKENDS,
+                        default=DEFAULT_BACKEND,
+                        help="Backend utilise (defaut : opencode-free, modele "
+                             f"verrouille sur {OPENCODE_FREE_MODEL})")
+    parser.add_argument("--opencode-transport", choices=OPENCODE_TRANSPORTS,
+                        default=DEFAULT_OPENCODE_TRANSPORT,
+                        help="Transport du backend opencode-free : local-api "
+                             "(data URL image/jpeg explicite, defaut) ou "
+                             "cli-jsonl (opt-in, evenements JSONL)")
+    parser.add_argument("--model", default=None,
+                        help=f"Modele (opencode-free impose {OPENCODE_FREE_MODEL})")
     parser.add_argument("--max-cost", type=float, default=10.0,
                         help="Plafond de depenses en USD (controle preventif, "
-                             "pas une garantie absolue avant facturation)")
+                             "pertinent pour le backend openrouter)")
     parser.add_argument("--safety-margin", type=float, default=0.20,
                         help="Marge de securite reservee, en fraction du plafond (0-0.95, defaut 0.20)")
     parser.add_argument("--batch-size", type=int, default=1,
@@ -1077,29 +1219,46 @@ def main() -> None:
     parser.add_argument("--test-limit", type=int, default=5,
                         help="Nombre d'images en mode test (5 ou 10 recommande)")
     parser.add_argument("--live", action="store_true",
-                        help="Autorise les veritables appels a OpenRouter "
-                             "(exige OPENROUTER_API_KEY) ; sans ce drapeau, "
+                        help="Autorise les veritables appels (aucune cle requise "
+                             "pour opencode-free ; OPENROUTER_API_KEY requis "
+                             "pour --backend openrouter). Sans ce drapeau, "
                              "aucun appel ni depot n'est effectue")
     parser.add_argument("--check-tariffs", action="store_true",
-                        help="Verifie les tarifs publics OpenRouter avant traitement")
+                        help="Verifie les tarifs publics OpenRouter (backend openrouter uniquement)")
     parser.add_argument("--retry-failed", action="store_true",
-                        help="Relance aussi les images previously en echec")
+                        help="Relance aussi les images precedemment en echec")
     parser.add_argument("--max-retries", type=int, default=3)
     parser.add_argument("--retry-delay", type=float, default=2.0)
     parser.add_argument("--delay-between-calls", type=float, default=0.5)
 
     args = parser.parse_args()
-    api_key = os.environ.get("OPENROUTER_API_KEY")
 
-    if args.live and not api_key:
-        print("ERREUR : --live exige la variable d'environnement OPENROUTER_API_KEY.")
-        sys.exit(1)
+    if args.backend == BACKEND_OPENCODE_FREE:
+        if args.model and args.model != OPENCODE_FREE_MODEL:
+            print(
+                f"ERREUR : le backend opencode-free impose exclusivement "
+                f"{OPENCODE_FREE_MODEL}. Aucun changement de modele autorise."
+            )
+            sys.exit(2)
+        model = OPENCODE_FREE_MODEL
+        api_key = None
+    else:
+        if args.opencode_transport != DEFAULT_OPENCODE_TRANSPORT:
+            print("ERREUR : --opencode-transport est reserve au backend opencode-free.")
+            sys.exit(2)
+        model = args.model or DEFAULT_OPENROUTER_MODEL
+        api_key = os.environ.get("OPENROUTER_API_KEY") if args.live else None
+        if args.live and not api_key:
+            print("ERREUR : --live --backend openrouter exige OPENROUTER_API_KEY.")
+            sys.exit(1)
 
     config = AnalysisConfig(
         images_dir=args.images_dir,
         output_dir=args.output_dir,
         index_file=DEFAULT_INDEX_FILE,
-        model=args.model,
+        model=model,
+        backend=args.backend,
+        opencode_transport=args.opencode_transport,
         max_cost_usd=args.max_cost,
         batch_size=args.batch_size,
         test_mode=args.test,
@@ -1109,19 +1268,20 @@ def main() -> None:
         retry_delay=args.retry_delay,
         delay_between_calls=args.delay_between_calls,
         retry_failed=args.retry_failed,
-        check_tariffs=args.check_tariffs or args.live,
+        check_tariffs=(args.check_tariffs or args.live) and args.backend == BACKEND_OPENROUTER,
         safety_margin=args.safety_margin,
     )
 
     analyzer = CatalogAnalyzer(config)
     try:
-        result = analyzer.run(api_key if args.live else None)
+        result = analyzer.run(api_key)
     finally:
         analyzer.close()
         logging.shutdown()
 
     if result.get("success"):
         print("\nAnalyse terminee.")
+        print(f"Backend: {config.backend} | Modele: {config.model}")
         print(f"CSV: {result['csv_path']}")
         print(f"JSON: {result['json_path']}")
         print(f"Rapport: {result['summary_path']}")

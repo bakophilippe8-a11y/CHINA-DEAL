@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Tests unitaires hors ligne pour scripts/analyze_shoes_catalog.py.
+Tests unitaires hors ligne pour scripts/analyze_shoes_catalog.py
+et scripts/opencode_free_backend.py.
 
-Aucun appel API, aucune clé, aucun coût, aucune image de catalogue réelle.
-Les appels réseau sont remplacés par des doubles deterministes.
+Aucun appel API, aucun quota consomme, aucune cle, aucun cout, aucune image
+de catalogue reelle. Les transports et reponses sont remplaces par des doubles
+deterministes.
 """
 
+import base64
 import contextlib
 import importlib.util
 import io
@@ -15,10 +18,17 @@ import os
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "analyze_shoes_catalog.py"
+BACKEND_SCRIPT = ROOT / "scripts" / "opencode_free_backend.py"
+
+bspec = importlib.util.spec_from_file_location("opencode_free_backend", BACKEND_SCRIPT)
+ofb = importlib.util.module_from_spec(bspec)
+bspec.loader.exec_module(ofb)
+sys.modules["opencode_free_backend"] = ofb
 
 spec = importlib.util.spec_from_file_location("analyze_shoes_catalog", SCRIPT)
 m = importlib.util.module_from_spec(spec)
@@ -26,7 +36,7 @@ spec.loader.exec_module(m)
 
 
 def make_synthetic_dataset(tmp: Path, count: int = 5) -> tuple:
-    """Crée des fichiers JPG synthétiques (pas des images de catalogue)."""
+    """Cree des fichiers JPG synthetiques (pas des images de catalogue)."""
     imgs = tmp / "images"
     imgs.mkdir(parents=True, exist_ok=True)
     lines = ["PDF -> Pages mapping:", f"  Synthetic catalog: {count} pages",
@@ -45,6 +55,8 @@ def make_config(images_dir: Path, output_dir: Path, **overrides):
         output_dir=str(output_dir),
         index_file="index.txt",
         model=m.DEFAULT_MODEL,
+        backend=m.DEFAULT_BACKEND,
+        opencode_transport=m.DEFAULT_OPENCODE_TRANSPORT,
         max_cost_usd=10.0,
         batch_size=1,
         test_mode=False,
@@ -61,19 +73,42 @@ def make_config(images_dir: Path, output_dir: Path, **overrides):
     return m.AnalysisConfig(**base)
 
 
-class FakeApi:
-    """Double de call_openrouter_api : aucun réseau."""
+class FakeBackend:
+    """Double de call_backend : aucun reseau, aucune infeference."""
 
-    def __init__(self, responses=None, cost_usd=0.0004, events=None):
+    def __init__(self, responses=None, cost_usd=0.0004, events=None,
+                 quota_on_call=None, retry_after_ms=3776000):
         self.responses = responses
         self.cost_usd = cost_usd
         self.calls = 0
         self.events = events if events is not None else []
+        self.recorded = []
+        self.quota_on_call = quota_on_call
+        self.retry_after_ms = retry_after_ms
 
-    def __call__(self, api_key, model, messages, max_tokens=4000,
-                 max_retries=3, retry_delay=2.0):
+    def __call__(self, backend, model, prompt, image_path, api_key=None,
+                 max_retries=3, retry_delay=2.0,
+                 opencode_transport=m.DEFAULT_OPENCODE_TRANSPORT, timeout=90):
         self.calls += 1
         self.events.append("api_call")
+        self.recorded.append({
+            "backend": backend,
+            "model": model,
+            "prompt": prompt,
+            "image_path": image_path,
+            "api_key": api_key,
+            "transport": opencode_transport,
+        })
+        if self.quota_on_call == self.calls:
+            return {
+                "success": False,
+                "data": None,
+                "tokens_used": 0,
+                "cost_usd": 0.0,
+                "error": "provider.free-limit: Free usage limit reached",
+                "quota_exhausted": True,
+                "retry_after_ms": self.retry_after_ms,
+            }
         if isinstance(self.responses, list):
             content = self.responses[min(self.calls - 1, len(self.responses) - 1)]
         else:
@@ -84,18 +119,20 @@ class FakeApi:
             "tokens_used": 1000,
             "cost_usd": self.cost_usd,
             "error": None,
+            "quota_exhausted": False,
+            "retry_after_ms": None,
         }
 
 
 class CommercialConfirmationTests(unittest.TestCase):
     def setUp(self):
-        self._orig_api = m.call_openrouter_api
+        self._orig_backend = m.call_backend
         self.tmp = tempfile.TemporaryDirectory()
         self.images_dir, self.out_dir = make_synthetic_dataset(Path(self.tmp.name), 1)
         self.analyzer = None
 
     def tearDown(self):
-        m.call_openrouter_api = self._orig_api
+        m.call_backend = self._orig_backend
         if self.analyzer:
             self.analyzer.close()
         self.tmp.cleanup()
@@ -114,16 +151,16 @@ class CommercialConfirmationTests(unittest.TestCase):
                 "apparent_audience": "unisexe",
                 "confidence_level": 0.7,
                 "verification_status": "identifié",
-                "justification": "Fausse confirmation commerciale injectée par le modèle.",
+                "justification": "Fausse confirmation commerciale injectee par le modele.",
                 "commercial_confirmation": "https://faux-site-commercial.example/nike-af1",
             }]
         })
-        m.call_openrouter_api = FakeApi(responses=forged)
+        m.call_backend = FakeBackend(responses=forged)
         self.analyzer = m.CatalogAnalyzer(
             make_config(self.images_dir, self.out_dir)
         )
         entry = m.read_index(str(self.images_dir))[0]
-        result = self.analyzer.process_image(entry, "fake-key-never-sent")
+        result = self.analyzer.process_image(entry, None)
 
         self.assertTrue(result.api_success)
         self.assertEqual(len(result.shoes), 1)
@@ -137,7 +174,7 @@ class CommercialConfirmationTests(unittest.TestCase):
         self.assertEqual(shoe.proposed_model, "Air Force 1",
                          "l'hypothese doit etre preservee")
 
-        # Vérification des exports (checkpoint + CSV/JSON)
+        # Verification des exports (checkpoint + CSV/JSON)
         self.analyzer.checkpoint["processed_images"].append("synthetic_page_1.jpg_p1")
         self.analyzer.checkpoint["results"]["synthetic_page_1.jpg_p1"] = (
             m.page_result_to_dict(result)
@@ -166,37 +203,42 @@ class CommercialConfirmationTests(unittest.TestCase):
 
 class BudgetControlTests(unittest.TestCase):
     def setUp(self):
-        self._orig_api = m.call_openrouter_api
+        self._orig_backend = m.call_backend
         self._orig_conservative = m.conservative_call_cost
         self.tmp = tempfile.TemporaryDirectory()
         self.images_dir, self.out_dir = make_synthetic_dataset(Path(self.tmp.name), 5)
         self.analyzer = None
 
     def tearDown(self):
-        m.call_openrouter_api = self._orig_api
+        m.call_backend = self._orig_backend
         m.conservative_call_cost = self._orig_conservative
         if self.analyzer:
             self.analyzer.close()
         self.tmp.cleanup()
 
+    def _openrouter_config(self, **overrides):
+        base = dict(backend=m.BACKEND_OPENROUTER,
+                    model=m.DEFAULT_OPENROUTER_MODEL)
+        base.update(overrides)
+        return make_config(self.images_dir, self.out_dir, **base)
+
     def test_budget_checked_before_each_new_call(self):
         """Le budget est vérifié avant CHAQUE nouvel appel API."""
         events = []
-        fake = FakeApi(
+        fake = FakeBackend(
             responses=json.dumps({"shoes": []}), cost_usd=0.0004, events=events
         )
-        m.call_openrouter_api = fake
+        m.call_backend = fake
 
-        def traced_conservative(model, inp, out, api_cost):
+        def traced_conservative(model, inp, out, api_cost, free_tier=False):
             events.append("budget_check")
-            return self._orig_conservative(model, inp, out, api_cost)
+            return self._orig_conservative(model, inp, out, api_cost,
+                                           free_tier=free_tier)
 
         m.conservative_call_cost = traced_conservative
         self.analyzer = m.CatalogAnalyzer(
-            make_config(self.images_dir, self.out_dir,
-                        max_cost_usd=10.0, safety_margin=0.20)
+            self._openrouter_config(max_cost_usd=10.0, safety_margin=0.20)
         )
-        # dry_run est False -> les appels API sont simulés par FakeApi
         self.analyzer.run("fake-key-never-sent")
 
         checks = events.count("budget_check")
@@ -206,22 +248,17 @@ class BudgetControlTests(unittest.TestCase):
                                 "un contrôle budget doit précéder chaque appel")
         self.assertEqual(events[0], "budget_check",
                          "le premier evenement doit etre un controle budget")
-        # Chaque appel doit être immédiatement précédé d'un contrôle budget
         for idx, ev in enumerate(events):
             if ev == "api_call":
                 self.assertEqual(events[idx - 1], "budget_check")
 
     def test_processing_stops_when_budget_insufficient(self):
         """Le traitement s'arrête dès que le budget disponible est insuffisant."""
-        fake = FakeApi(responses=json.dumps({"shoes": []}), cost_usd=0.0004)
-        m.call_openrouter_api = fake
+        fake = FakeBackend(responses=json.dumps({"shoes": []}), cost_usd=0.0004)
+        m.call_backend = fake
         self.analyzer = m.CatalogAnalyzer(
-            make_config(self.images_dir, self.out_dir,
-                        max_cost_usd=0.0014, safety_margin=0.0)
+            self._openrouter_config(max_cost_usd=0.0014, safety_margin=0.0)
         )
-        # Estimation initiale 5 images = 0.001312 < 0.0014 -> demarrage autorise.
-        # Cout reel 0.0004 par appel : 3 appels (0.0012), 4eme bloque
-        # car 0.0012 + 0.000262 > 0.0014.
         self.analyzer.run("fake-key-never-sent")
         self.assertLess(fake.calls, 5, "doit s'arreter avant la fin des 5 images")
         self.assertGreater(fake.calls, 0)
@@ -230,11 +267,10 @@ class BudgetControlTests(unittest.TestCase):
 
     def test_stop_immediately_when_cumulative_cost_reaches_cap(self):
         """Aucun appel si le cumul depasse deja le plafond effectif."""
-        fake = FakeApi(responses=json.dumps({"shoes": []}), cost_usd=0.0004)
-        m.call_openrouter_api = fake
+        fake = FakeBackend(responses=json.dumps({"shoes": []}), cost_usd=0.0004)
+        m.call_backend = fake
         self.analyzer = m.CatalogAnalyzer(
-            make_config(self.images_dir, self.out_dir,
-                        max_cost_usd=0.01, safety_margin=0.20)
+            self._openrouter_config(max_cost_usd=0.01, safety_margin=0.20)
         )
         self.analyzer.total_cost_usd = self.analyzer.effective_cap
         self.analyzer.checkpoint["total_cost_usd"] = self.analyzer.total_cost_usd
@@ -242,12 +278,10 @@ class BudgetControlTests(unittest.TestCase):
         self.assertEqual(fake.calls, 0)
 
     def test_conservative_cost_when_api_cost_unknown(self):
-        """Sans usage.cost, une estimation conservatrice est retenue."""
-        fake = FakeApi(responses=json.dumps({"shoes": []}), cost_usd=None)
-        m.call_openrouter_api = fake
-        self.analyzer = m.CatalogAnalyzer(
-            make_config(self.images_dir, self.out_dir)
-        )
+        """Sans usage.cost, une estimation conservatrice est retenue (backend payant)."""
+        fake = FakeBackend(responses=json.dumps({"shoes": []}), cost_usd=None)
+        m.call_backend = fake
+        self.analyzer = m.CatalogAnalyzer(self._openrouter_config())
         entry = m.read_index(str(self.images_dir))[0]
         result = self.analyzer.process_image(entry, "fake-key-never-sent")
         self.assertTrue(result.api_success)
@@ -308,9 +342,9 @@ class DryRunIsolationTests(unittest.TestCase):
         self.analyzer.close()
         self.analyzer = None
 
-        orig_api = m.call_openrouter_api
-        fake = FakeApi(responses=json.dumps({"shoes": []}), cost_usd=0.0004)
-        m.call_openrouter_api = fake
+        orig_backend = m.call_backend
+        fake = FakeBackend(responses=json.dumps({"shoes": []}))
+        m.call_backend = fake
         try:
             real = m.CatalogAnalyzer(
                 make_config(self.images_dir, self.out_dir,
@@ -319,8 +353,12 @@ class DryRunIsolationTests(unittest.TestCase):
             self.analyzer = real
             self.assertEqual(len(real.get_images_to_process()), 5,
                              "les 5 pages doivent rester a traiter en mode reel")
-            real.run("fake-key-never-sent")
+            real.run(None)
             self.assertEqual(fake.calls, 5)
+            for rec in fake.recorded:
+                self.assertEqual(rec["backend"], m.BACKEND_OPENCODE_FREE)
+                self.assertEqual(rec["model"], m.OPENCODE_FREE_MODEL)
+                self.assertIsNone(rec["api_key"])
             with open(self.out_dir / "checkpoint.json", encoding="utf-8") as f:
                 real_cp = json.load(f)
             self.assertEqual(len(real_cp["processed_images"]), 5)
@@ -334,12 +372,12 @@ class DryRunIsolationTests(unittest.TestCase):
             self.assertFalse(real_json["dry_run"])
             self.assertEqual(real_json["result_type"], "ANALYSE REELLE")
         finally:
-            m.call_openrouter_api = orig_api
+            m.call_backend = orig_backend
 
 
 class ParseFailureBillingTests(unittest.TestCase):
     def setUp(self):
-        self._orig_api = m.call_openrouter_api
+        self._orig_backend = m.call_backend
         self.tmp = tempfile.TemporaryDirectory()
         self.images_dir, self.out_dir = make_synthetic_dataset(
             Path(self.tmp.name), 3
@@ -347,16 +385,22 @@ class ParseFailureBillingTests(unittest.TestCase):
         self.analyzer = None
 
     def tearDown(self):
-        m.call_openrouter_api = self._orig_api
+        m.call_backend = self._orig_backend
         if self.analyzer:
             self.analyzer.close()
         self.tmp.cleanup()
 
+    def _openrouter_config(self, **overrides):
+        base = dict(backend=m.BACKEND_OPENROUTER,
+                    model=m.DEFAULT_OPENROUTER_MODEL)
+        base.update(overrides)
+        return make_config(self.images_dir, self.out_dir, **base)
+
     def test_billable_api_call_counted_even_when_parsing_fails(self):
         """Un appel API réussi mais au JSON invalide reste comptabilisé."""
-        m.call_openrouter_api = FakeApi(responses="{json invalide", cost_usd=0.0004)
+        m.call_backend = FakeBackend(responses="{json invalide", cost_usd=0.0004)
         self.analyzer = m.CatalogAnalyzer(
-            make_config(self.images_dir, self.out_dir, dry_run=False)
+            self._openrouter_config(dry_run=False)
         )
         entry = m.read_index(str(self.images_dir))[0]
         result = self.analyzer.process_image(entry, "fake-key-never-sent")
@@ -368,10 +412,10 @@ class ParseFailureBillingTests(unittest.TestCase):
 
     def test_failed_parses_still_update_cumulative_cost_and_stop_at_cap(self):
         """Le cumul inclut les échecs de parsing et déclenche l'arrêt au plafond."""
-        m.call_openrouter_api = FakeApi(responses="NOT_JSON", cost_usd=0.0004)
+        m.call_backend = FakeBackend(responses="NOT_JSON", cost_usd=0.0004)
         self.analyzer = m.CatalogAnalyzer(
-            make_config(self.images_dir, self.out_dir,
-                        dry_run=False, max_cost_usd=0.001, safety_margin=0.0)
+            self._openrouter_config(dry_run=False, max_cost_usd=0.001,
+                                    safety_margin=0.0)
         )
         self.analyzer.run("fake-key-never-sent")
         self.assertEqual(self.analyzer.total_cost_usd, 0.0008)
@@ -384,7 +428,7 @@ class ParseFailureBillingTests(unittest.TestCase):
 
 class DefaultModeNoApiCallTests(unittest.TestCase):
     def setUp(self):
-        self._orig_api = m.call_openrouter_api
+        self._orig_backend = m.call_backend
         self._orig_argv = sys.argv
         self._orig_key = os.environ.pop("OPENROUTER_API_KEY", None)
         self.tmp = tempfile.TemporaryDirectory()
@@ -393,7 +437,7 @@ class DefaultModeNoApiCallTests(unittest.TestCase):
         )
 
     def tearDown(self):
-        m.call_openrouter_api = self._orig_api
+        m.call_backend = self._orig_backend
         sys.argv = self._orig_argv
         if self._orig_key is not None:
             os.environ["OPENROUTER_API_KEY"] = self._orig_key
@@ -402,8 +446,8 @@ class DefaultModeNoApiCallTests(unittest.TestCase):
     def test_default_mode_triggers_no_api_call(self):
         """Sans --live, main() ne declenche aucun appel API et aucun cout."""
         def forbidden_fail(*a, **kw):
-            raise AssertionError("call_openrouter_api ne doit jamais etre appele")
-        m.call_openrouter_api = forbidden_fail
+            raise AssertionError("call_backend ne doit jamais etre appele")
+        m.call_backend = forbidden_fail
         sys.argv = [
             "analyze_shoes_catalog.py",
             "--images-dir", str(self.images_dir),
@@ -422,7 +466,7 @@ class DefaultModeNoApiCallTests(unittest.TestCase):
         self.assertEqual(data["total_images_processed"], 3)
 
     def test_help_documents_default_simulation_and_no_dry_run_option(self):
-        """L'aide ne presente pas --dry-run et explique le mode par defaut."""
+        """L'aide ne presente pas --dry-run et documente le backend gratuit."""
         sys.argv = ["analyze_shoes_catalog.py", "--help"]
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -432,6 +476,8 @@ class DefaultModeNoApiCallTests(unittest.TestCase):
         help_text = buf.getvalue()
         self.assertNotIn("--dry-run", help_text)
         self.assertIn("--live", help_text)
+        self.assertIn("--backend", help_text)
+        self.assertIn("opencode-free", help_text)
         self.assertIn("simulation", help_text.lower())
 
     def test_unrecognized_dry_run_option_is_rejected(self):
@@ -450,8 +496,11 @@ class DefaultModeNoApiCallTests(unittest.TestCase):
 class StaticSafetyTests(unittest.TestCase):
     def test_no_secret_in_source(self):
         src = SCRIPT.read_text(encoding="utf-8")
+        backend_src = BACKEND_SCRIPT.read_text(encoding="utf-8")
         self.assertNotIn("sk-", src)
         self.assertNotIn("sb_secret_", src)
+        self.assertNotIn("sk-", backend_src)
+        self.assertNotIn("sb_secret_", backend_src)
         self.assertIn('os.environ.get("OPENROUTER_API_KEY")', src)
         self.assertNotIn("print(api_key", src)
 
@@ -459,6 +508,358 @@ class StaticSafetyTests(unittest.TestCase):
         self.assertEqual(m.normalize_bbox([10, 20, 90, 80]), [0.1, 0.2, 0.9, 0.8])
         self.assertEqual(m.normalize_bbox([-1, -0.5, 2, 1.5]), [0.0, 0.0, 1.0, 1.0])
         self.assertEqual(m.normalize_bbox(["a", "b"]), [0.0, 0.0, 1.0, 1.0])
+
+
+class OpenCodeFreeBackendTests(unittest.TestCase):
+    """Tests du backend `opencode-free` (Hy4.1 uniquement), 100% hors ligne."""
+
+    def setUp(self):
+        self._orig_backend = m.call_backend
+        self._orig_argv = sys.argv
+        self._env_backup = {
+            k: os.environ.pop(k, None)
+            for k in ("OPENROUTER_API_KEY", "DEEPSEEK_API_KEY", "OPENCODE_API_KEY",
+                      "OPENCODE_ZEN_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY")
+        }
+        self.tmp = tempfile.TemporaryDirectory()
+        self.images_dir, self.out_dir = make_synthetic_dataset(
+            Path(self.tmp.name), 5
+        )
+        self.analyzer = None
+
+    def tearDown(self):
+        m.call_backend = self._orig_backend
+        sys.argv = self._orig_argv
+        for k, v in self._env_backup.items():
+            if v is not None:
+                os.environ[k] = v
+        if self.analyzer:
+            self.analyzer.close()
+        self.tmp.cleanup()
+
+    def _config(self, **overrides):
+        return make_config(self.images_dir, self.out_dir, **overrides)
+
+    def test_default_backend_and_model_locked_to_hy4(self):
+        self.assertEqual(m.DEFAULT_BACKEND, m.BACKEND_OPENCODE_FREE)
+        self.assertEqual(m.OPENCODE_FREE_MODEL, "opencode/hy4-flash-free")
+        self.assertEqual(m.DEFAULT_MODEL, "opencode/hy4-flash-free")
+        self.assertEqual(m.DEFAULT_OPENCODE_TRANSPORT, "local-api")
+        with self.assertRaises(ofb.OpenCodeBackendError):
+            ofb.validate_opencode_model("opencode/deepseek-v4.1-flash-free")
+        with self.assertRaises(ofb.OpenCodeBackendError):
+            self.analyzer = m.CatalogAnalyzer(
+                self._config(model="opencode/deepseek-v4.1-flash-free")
+            )
+
+    def test_main_live_opencode_free_requires_no_api_key(self):
+        """--live --backend opencode-free fonctionne sans aucune cle API."""
+        fake = FakeBackend(responses=json.dumps({"shoes": []}))
+        m.call_backend = fake
+        sys.argv = [
+            "analyze_shoes_catalog.py",
+            "--images-dir", str(self.images_dir),
+            "--output-dir", str(self.out_dir),
+            "--live", "--test", "--test-limit", "1",
+        ]
+        with contextlib.redirect_stdout(io.StringIO()):
+            m.main()
+        self.assertEqual(fake.calls, 1)
+        rec = fake.recorded[0]
+        self.assertEqual(rec["backend"], "opencode-free")
+        self.assertEqual(rec["model"], "opencode/hy4-flash-free")
+        self.assertIsNone(rec["api_key"])
+        self.assertEqual(rec["transport"], "local-api")
+
+    def test_main_rejects_other_model_for_opencode_free(self):
+        """Aucun basculement vers un autre modele n'est accepte."""
+        fake = FakeBackend(responses=json.dumps({"shoes": []}))
+        m.call_backend = fake
+        sys.argv = [
+            "analyze_shoes_catalog.py", "--live",
+            "--images-dir", str(self.images_dir),
+            "--output-dir", str(self.out_dir),
+            "--model", "opencode/deepseek-v4.1-flash-free",
+            "--test", "--test-limit", "1",
+        ]
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            with self.assertRaises(SystemExit) as ctx:
+                m.main()
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertIn("opencode/hy4-flash-free", buf.getvalue())
+        self.assertEqual(fake.calls, 0)
+
+    def test_attachment_preserves_jpeg_mime_and_bytes(self):
+        """La piece jointe conserve explicitement le MIME image/jpeg et les octets."""
+        jpg = self.images_dir / "synthetic_page_1.jpg"
+        original = jpg.read_bytes()
+        attachment = ofb.build_file_attachment(jpg)
+        self.assertEqual(attachment["name"], "synthetic_page_1.jpg")
+        self.assertTrue(attachment["uri"].startswith("data:image/jpeg;base64,"))
+        encoded = attachment["uri"].split(",", 1)[1]
+        self.assertEqual(base64.b64decode(encoded), original)
+
+        bad = self.images_dir / "not_a_jpeg.jpg"
+        bad.write_bytes(b"plain text, not a JPEG")
+        with self.assertRaises(ofb.OpenCodeBackendError):
+            ofb.build_file_attachment(bad)
+
+    def test_local_api_request_uses_explicit_jpeg_data_url(self):
+        """Le payload local porte le model Ref Hy4 et une data URL image/jpeg."""
+        requests = []
+
+        def fake_request_json(url, username, password, payload=None,
+                              method="GET", timeout=ofb.DEFAULT_TIMEOUT_SECONDS):
+            requests.append((url, method, payload, username, bool(password)))
+            if url.endswith("/api/session"):
+                return {"data": {"id": "ses_test_offline"}}
+            return {"data": {
+                "text": json.dumps({"shoes": []}),
+                "tokens": {"input": 100, "output": 50, "reasoning": 0,
+                           "cache": {"read": 0, "write": 0}},
+                "cost": 0,
+            }}
+
+        orig = ofb._request_json
+        ofb._request_json = fake_request_json
+        try:
+            result = ofb.call_opencode_free(
+                "opencode/hy4-flash-free", "Prompt test",
+                self.images_dir / "synthetic_page_1.jpg",
+            )
+        finally:
+            ofb._request_json = orig
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["tokens_used"], 150)
+        self.assertEqual(result["cost_usd"], 0.0)
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(requests[0][1], "POST")
+        self.assertEqual(requests[0][2]["model"],
+                         {"id": "hy4-flash-free", "providerID": "opencode"})
+        self.assertTrue(requests[0][4], "credentielle locale de service present")
+        self.assertEqual(requests[1][1], "POST")
+        self.assertEqual(requests[1][2]["prompt"], "Prompt test")
+        files = requests[1][2]["files"]
+        self.assertEqual(len(files), 1)
+        self.assertTrue(files[0]["uri"].startswith("data:image/jpeg;base64,"))
+        self.assertEqual(
+            base64.b64decode(files[0]["uri"].split(",", 1)[1]),
+            (self.images_dir / "synthetic_page_1.jpg").read_bytes(),
+        )
+
+    def test_http_429_provider_free_limit_converted_to_quota_error(self):
+        """HTTP 429 / provider.free-limit remonte OpenCodeQuotaError sans retry."""
+        body = json.dumps({
+            "error": {"type": "FreeUsageLimitError",
+                      "message": "Free usage limit reached"},
+            "retryAfterMs": 3776000,
+        }).encode("utf-8")
+
+        def fake_urlopen(*a, **kw):
+            raise urllib.error.HTTPError(
+                "http://127.0.0.1:28894/api/session", 429,
+                "Too Many Requests", {}, io.BytesIO(body),
+            )
+
+        orig = ofb.urllib.request.urlopen
+        ofb.urllib.request.urlopen = fake_urlopen
+        try:
+            with self.assertRaises(ofb.OpenCodeQuotaError) as ctx:
+                ofb.call_opencode_free(
+                    "opencode/hy4-flash-free", "Prompt test",
+                    self.images_dir / "synthetic_page_1.jpg",
+                )
+        finally:
+            ofb.urllib.request.urlopen = orig
+        self.assertEqual(ctx.exception.status_code, 429)
+        self.assertEqual(ctx.exception.retry_after_ms, 3776000)
+        converted = ofb.quota_result(ctx.exception)
+        self.assertTrue(converted["quota_exhausted"])
+
+    def test_jsonl_extraction_text_tokens_and_quota_error(self):
+        """Extraction des evenements JSONL (texte, tokens, erreur de quota)."""
+        lines = [
+            json.dumps({"type": "step_start", "sessionID": "ses_x"}),
+            json.dumps({"type": "text", "part": {"type": "text", "text": '{"shoes":'}}),
+            json.dumps({"type": "text", "part": {"type": "text", "text": '[]}'}}),
+            json.dumps({"type": "step_finish", "part": {
+                "cost": 0.0,
+                "tokens": {"input": 12, "output": 3, "reasoning": 0,
+                           "cache": {"read": 0, "write": 0}},
+            }}),
+        ]
+        parsed = ofb.parse_opencode_jsonl("\n".join(lines))
+        self.assertEqual(parsed.text, '{"shoes":[]}')
+        self.assertEqual(parsed.tokens_used, 15)
+        self.assertFalse(parsed.quota_exhausted)
+
+        quota_lines = [
+            json.dumps({"type": "error", "error": {
+                "type": "provider.free-limit", "status": 429,
+                "message": "Free usage limit reached",
+            }, "retryAfterMs": 3776000}),
+        ]
+        parsed_quota = ofb.parse_opencode_jsonl("\n".join(quota_lines))
+        self.assertTrue(parsed_quota.quota_exhausted)
+        self.assertEqual(parsed_quota.retry_after_ms, 3776000)
+        self.assertIn("Free usage limit reached", parsed_quota.error_message)
+
+    def test_cli_jsonl_transport_parses_events_without_fallback(self):
+        """Le transport CLI optionnel lit le JSONL et ne change jamais de modele."""
+        events = "\n".join([
+            json.dumps({"type": "text", "part": {"type": "text",
+                                                 "text": '{"shoes": []}'}}),
+            json.dumps({"type": "step_finish", "part": {"cost": 0.0, "tokens": {
+                "input": 10, "output": 2, "reasoning": 0,
+                "cache": {"read": 0, "write": 0}}}}),
+        ])
+
+        class FakeCompleted:
+            returncode = 0
+            stdout = events
+            stderr = ""
+
+        import subprocess
+        orig_run = subprocess.run
+        orig_cli = ofb.find_opencode_cli
+        subprocess.run = lambda *a, **kw: FakeCompleted()
+        ofb.find_opencode_cli = lambda: "opencode-cli.exe"
+        try:
+            result = ofb.call_opencode_free(
+                "opencode/hy4-flash-free", "Prompt",
+                self.images_dir / "synthetic_page_1.jpg",
+                transport="cli-jsonl",
+            )
+        finally:
+            subprocess.run = orig_run
+            ofb.find_opencode_cli = orig_cli
+        self.assertTrue(result["success"])
+        self.assertEqual(result["data"]["choices"][0]["message"]["content"],
+                         '{"shoes": []}')
+
+    def test_quota_429_stops_immediately_no_retry_no_failure_record(self):
+        """Quota epuise : 1 seul appel, pas d'echec permanent, reprise enregistree."""
+        fake = FakeBackend(responses=json.dumps({"shoes": []}), quota_on_call=2)
+        m.call_backend = fake
+        self.analyzer = m.CatalogAnalyzer(self._config())
+        with contextlib.redirect_stdout(io.StringIO()):
+            summary = self.analyzer.run(None)
+
+        self.assertEqual(fake.calls, 2, "aucun nouvel essai apres quota")
+        for rec in fake.recorded:
+            self.assertEqual(rec["model"], "opencode/hy4-flash-free")
+        self.assertTrue(summary["stopped_by_quota"])
+        self.assertEqual(summary["quota_blocked_image"], "synthetic_page_2.jpg_p2")
+        self.assertEqual(self.analyzer.checkpoint["processed_images"],
+                         ["synthetic_page_1.jpg_p1"])
+        self.assertEqual(self.analyzer.checkpoint["failed_images"], [])
+        self.assertEqual(self.analyzer.checkpoint["quota_blocked_image"],
+                         "synthetic_page_2.jpg_p2")
+        with open(self.out_dir / "identifications.json", encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertTrue(data["stopped_by_quota"])
+        self.assertEqual(data["quota_retry_after_ms"], 3776000)
+        self.assertEqual(data["total_images_processed"], 1)
+
+    def test_resume_after_quota_interruption_and_deduplication(self):
+        """Reprise exacte a la page bloquee, sans retraiter ni dupliquer."""
+        fake1 = FakeBackend(responses=json.dumps({"shoes": []}), quota_on_call=2)
+        m.call_backend = fake1
+        self.analyzer = m.CatalogAnalyzer(self._config())
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.analyzer.run(None)
+        self.analyzer.close()
+        self.analyzer = None
+
+        fake2 = FakeBackend(responses=json.dumps({"shoes": []}))
+        m.call_backend = fake2
+        self.analyzer = m.CatalogAnalyzer(self._config())
+        self.assertEqual(len(self.analyzer.get_images_to_process()), 4)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.analyzer.run(None)
+
+        self.assertEqual(fake2.calls, 4)
+        self.assertEqual(
+            [Path(rec["image_path"]).name for rec in fake2.recorded],
+            [f"synthetic_page_{i}.jpg" for i in range(2, 6)],
+        )
+        cp = self.analyzer.checkpoint
+        self.assertEqual(len(cp["processed_images"]), 5)
+        self.assertEqual(len(set(cp["processed_images"])), 5)
+        self.assertEqual(cp["failed_images"], [])
+        self.assertEqual(self.analyzer.get_images_to_process(), [])
+
+    def test_json_business_validation_and_free_cost(self):
+        """Validation du JSON metier et cout nul même sans champ cost."""
+        valid = json.dumps({"shoes": [{
+            "bbox": [0.2, 0.2, 0.8, 0.8],
+            "visual_observation": "Basket visible",
+            "brand_clues": [],
+            "proposed_brand": None,
+            "verification_status": "non identifié",
+        }]})
+        fake = FakeBackend(responses=valid, cost_usd=None)
+        m.call_backend = fake
+        self.analyzer = m.CatalogAnalyzer(self._config())
+        entry = m.read_index(str(self.images_dir))[0]
+        ok = self.analyzer.process_image(entry, None)
+        self.assertTrue(ok.api_success)
+        self.assertEqual(len(ok.shoes), 1)
+        self.assertEqual(ok.shoes[0].shoe_type, "inconnu")
+        self.assertEqual(ok.cost_estimate_usd, 0.0)
+
+        m.call_backend = FakeBackend(responses="NOT_JSON", cost_usd=None)
+        bad = self.analyzer.process_image(entry, None)
+        self.assertFalse(bad.api_success)
+        self.assertIn("Erreur parsing", bad.error_message)
+        self.assertEqual(bad.cost_estimate_usd, 0.0)
+
+    def test_dry_run_files_are_byte_identical_after_real_run(self):
+        """Les fichiers dry-run existants sont preserves octet par octet."""
+        self.analyzer = m.CatalogAnalyzer(
+            self._config(dry_run=True, test_mode=True, test_limit=3)
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.analyzer.run(None)
+        self.analyzer.close()
+        self.analyzer = None
+
+        dry_names = ("checkpoint_dry_run.json", "identifications_dry_run.json",
+                     "identifications_dry_run.csv", "rapport_global_dry_run.md",
+                     "errors_dry_run.log")
+        before = {n: (self.out_dir / n).read_bytes() for n in dry_names}
+
+        m.call_backend = FakeBackend(responses=json.dumps({"shoes": []}))
+        self.analyzer = m.CatalogAnalyzer(
+            self._config(dry_run=False, test_mode=True, test_limit=3)
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.analyzer.run(None)
+
+        for name, content in before.items():
+            self.assertEqual((self.out_dir / name).read_bytes(), content,
+                             f"{name} ne doit jamais etre modifie par une analyse reelle")
+        real_json = (self.out_dir / "identifications.json").read_text(encoding="utf-8")
+        self.assertNotIn("Description simulee", real_json)
+        self.assertNotIn("SIMULATION", real_json)
+
+    def test_no_personal_api_key_and_no_other_model_in_source(self):
+        """Aucune cle personnelle ni modele de repli dans les sources."""
+        script_src = SCRIPT.read_text(encoding="utf-8")
+        backend_src = BACKEND_SCRIPT.read_text(encoding="utf-8")
+        lowered_script = script_src.lower()
+        lowered_backend = backend_src.lower()
+        for forbidden in ("deepseek_api_key", "opencode_api_key",
+                          "opencode_zen_api_key", "deepseek-v4.1-flash-free",
+                          "deepseek-flash"):
+            self.assertNotIn(forbidden, lowered_script)
+            self.assertNotIn(forbidden, lowered_backend)
+        self.assertNotIn("_API_KEY", backend_src)
+        self.assertIn("opencode/hy4-flash-free", script_src)
+        self.assertIn("opencode/hy4-flash-free", backend_src)
+        self.assertIn("data:image/jpeg;base64,", backend_src)
 
 
 if __name__ == "__main__":
