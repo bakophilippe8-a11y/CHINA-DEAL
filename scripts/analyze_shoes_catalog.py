@@ -7,8 +7,19 @@ Prépare l'envoi d'images JPG à OpenRouter (modèle vision) via une API
 compatible OpenAI. Aucune image n'est rendue publique : l'encodage base64
 est effectué en mémoire uniquement.
 
+UTILISATION :
+- Simulation (MODE PAR DÉFAUT, aucun appel réseau, aucune dépense, aucune clé) :
+      python scripts\analyze_shoes_catalog.py --test --test-limit 5
+  Les fichiers générés sont isolés : checkpoint_dry_run.json, *_dry_run.*.
+- Analyse réelle (appels à OpenRouter, uniquement après configuration explicite) :
+      python scripts\analyze_shoes_catalog.py --live --max-cost 10
+  Exige la variable d'environnement OPENROUTER_API_KEY (jamais dans le chat).
+- Il n'existe PAS d'option --dry-run : la simulation est implicite dès que
+  --live est absent. Ajouter --dry-run provoque une erreur d'arguments.
+
 RESTRICTIONS :
-- Par défaut, le script tourne en mode --dry-run : aucun appel réseau.
+- Sans --live, le script ne fait AUCUN appel réseau, n'utilise AUCUNE clé
+  API et n'engage AUCUNE dépense.
 - L'envoi réel exige --live ET la variable d'environnement OPENROUTER_API_KEY.
 - Aucun fichier du site CHINA DEAL n'est modifié.
 - Aucune donnée Supabase n'est modifiée.
@@ -1039,7 +1050,17 @@ class CatalogAnalyzer:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Analyse visuelle catalogue chaussures CHINA DEAL"
+        description=(
+            "Analyse visuelle catalogue chaussures CHINA DEAL. "
+            "Par defaut : simulation locale, aucun appel OpenRouter. "
+            "Ajouter --live pour autoriser les veritables appels API "
+            "(exige OPENROUTER_API_KEY)."
+        ),
+        epilog=(
+            "Exemple simulation : python scripts\\analyze_shoes_catalog.py "
+            "--test --test-limit 5 | Exemple reel : "
+            "python scripts\\analyze_shoes_catalog.py --live --max-cost 10"
+        ),
     )
     parser.add_argument("--images-dir", default=DEFAULT_IMAGES_DIR)
     parser.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIR)
@@ -1052,11 +1073,13 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=1,
                         help="Taille de lot (informatif : 1 image par appel)")
     parser.add_argument("--test", action="store_true",
-                        help="Mode test limite a --test-limit images")
+                        help="Mode test limite a --test-limit images (simulation par defaut)")
     parser.add_argument("--test-limit", type=int, default=5,
                         help="Nombre d'images en mode test (5 ou 10 recommande)")
     parser.add_argument("--live", action="store_true",
-                        help="Autorise les appels API reels (exige OPENROUTER_API_KEY)")
+                        help="Autorise les veritables appels a OpenRouter "
+                             "(exige OPENROUTER_API_KEY) ; sans ce drapeau, "
+                             "aucun appel ni depot n'est effectue")
     parser.add_argument("--check-tariffs", action="store_true",
                         help="Verifie les tarifs publics OpenRouter avant traitement")
     parser.add_argument("--retry-failed", action="store_true",

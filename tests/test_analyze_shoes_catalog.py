@@ -7,7 +7,9 @@ Aucun appel API, aucune clé, aucun coût, aucune image de catalogue réelle.
 Les appels réseau sont remplacés par des doubles deterministes.
 """
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import sys
@@ -378,6 +380,71 @@ class ParseFailureBillingTests(unittest.TestCase):
         self.assertEqual(cp["total_cost_usd"], 0.0008)
         self.assertEqual(len(cp["failed_images"]), 2)
         self.assertEqual(len(cp["processed_images"]), 0)
+
+
+class DefaultModeNoApiCallTests(unittest.TestCase):
+    def setUp(self):
+        self._orig_api = m.call_openrouter_api
+        self._orig_argv = sys.argv
+        self._orig_key = os.environ.pop("OPENROUTER_API_KEY", None)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.images_dir, self.out_dir = make_synthetic_dataset(
+            Path(self.tmp.name), 3
+        )
+
+    def tearDown(self):
+        m.call_openrouter_api = self._orig_api
+        sys.argv = self._orig_argv
+        if self._orig_key is not None:
+            os.environ["OPENROUTER_API_KEY"] = self._orig_key
+        self.tmp.cleanup()
+
+    def test_default_mode_triggers_no_api_call(self):
+        """Sans --live, main() ne declenche aucun appel API et aucun cout."""
+        def forbidden_fail(*a, **kw):
+            raise AssertionError("call_openrouter_api ne doit jamais etre appele")
+        m.call_openrouter_api = forbidden_fail
+        sys.argv = [
+            "analyze_shoes_catalog.py",
+            "--images-dir", str(self.images_dir),
+            "--output-dir", str(self.out_dir),
+            "--test", "--test-limit", "3",
+        ]
+        with contextlib.redirect_stdout(io.StringIO()):
+            m.main()
+
+        self.assertTrue((self.out_dir / "checkpoint_dry_run.json").exists())
+        self.assertFalse((self.out_dir / "checkpoint.json").exists())
+        with open(self.out_dir / "identifications_dry_run.json", encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertTrue(data["dry_run"])
+        self.assertEqual(data["total_cost_usd"], 0.0)
+        self.assertEqual(data["total_images_processed"], 3)
+
+    def test_help_documents_default_simulation_and_no_dry_run_option(self):
+        """L'aide ne presente pas --dry-run et explique le mode par defaut."""
+        sys.argv = ["analyze_shoes_catalog.py", "--help"]
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            with self.assertRaises(SystemExit) as ctx:
+                m.main()
+        self.assertEqual(ctx.exception.code, 0)
+        help_text = buf.getvalue()
+        self.assertNotIn("--dry-run", help_text)
+        self.assertIn("--live", help_text)
+        self.assertIn("simulation", help_text.lower())
+
+    def test_unrecognized_dry_run_option_is_rejected(self):
+        """--dry-run n'est pas une option reconnue (coherence documentation/CLI)."""
+        sys.argv = [
+            "analyze_shoes_catalog.py", "--test", "--test-limit", "5", "--dry-run"
+        ]
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf):
+            with self.assertRaises(SystemExit) as ctx:
+                m.main()
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertIn("unrecognized arguments: --dry-run", buf.getvalue())
 
 
 class StaticSafetyTests(unittest.TestCase):
