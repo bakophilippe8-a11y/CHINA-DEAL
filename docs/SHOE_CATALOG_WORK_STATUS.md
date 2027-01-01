@@ -12,6 +12,8 @@
 - `reports/shoe_catalog/inventory/image_inventory.csv` et `.json` : inventaire des pages, catalogue source, numéro de page, présence, taille, SHA-256 et doublons exacts.
 - `reports/shoe_catalog/inventory/inventory_report.md` : décompte de l’inventaire. Toutes les pages restent explicitement en attente d’analyse automatique.
 - `reports/shoe_catalog/manual_pilot.csv` et `.json` : cinq observations manuelles associées aux références BT-B2 à BT-B6.
+- `reports/shoe_catalog/model_evaluation.csv` et `.json` : comparaison des candidats de vision, résultats réels Moondream et compteurs d’usage.
+- `reports/shoe_catalog/cloudflare_pilot/cloudflare_diagnostics.jsonl` : réponses brutes Cloudflare expurgées, sans jeton ni image base64.
 
 Le pilote ne présente pas les prix ou tailles imprimés comme une disponibilité réelle. Les marques, modèles et confirmations commerciales restent `null`.
 
@@ -23,19 +25,44 @@ Dans `scripts/analyze_shoes_catalog.py`, le schéma d’export conserve maintena
 
 Ces changements ont été préparés hors des copies locales existantes. La publication de ce travail se fait sur une branche dédiée partant du commit d’analyse; les copies locales et leurs modifications restent intactes.
 
-## Backend visuel Cloudflare / Moondream
+## Recherche de reconnaissance visuelle
 
-- Authentification et découverte de modèle confirmées : `@cf/moondream/moondream3.1-9B-A2B`. Le schéma officiel expose `task` (query/caption/point/detect), `image` en URL HTTPS ou Data URI base64, `question`, `caption_length`, `max_tokens`, et les sorties `answer`, `caption`, `finish_reason`, `metrics`, `objects`, `points`, `reasoning`.
-- Endpoint testé : `POST /accounts/{account_id}/ai/run/@cf/moondream/moondream3.1-9B-A2B`. Le corps est envoyé directement, sans enveloppe model/input/options, avec une Data URI JPEG.
-- Cause du résultat précédemment déclaré vide : l’API renvoie un objet imbriqué `result.result.answer` ou `result.result.caption`; l’usage est sous `result.usage`. Le parseur cherchait au mauvais niveau et ne lisait donc ni texte ni Neurons.
-- Le parseur dédié se trouve dans `scripts/cloudflare_moondream_backend.py`. Il classe les réponses comme description, réponse vide, erreur de format, erreur de génération ou génération interrompue; il conserve une ligne de diagnostic expurgée dans `reports/shoe_catalog/cloudflare_pilot/cloudflare_diagnostics.jsonl`. Aucun jeton, en-tête Authorization ni image base64 n’y est conservé.
-- Pilote réel de cette reprise : une image distincte (`Big size shoes_page_1.jpg`), trois appels d’inférence :
-  - `caption` : HTTP 200, 54,9545 Neurons, finish_reason `length`. Une description est revenue, mais elle invente des références BT-B7 à BT-B10 au-delà de la zone visible, donc sortie rejetée comme non fiable.
-  - `query` avec la consigne catalogue existante : HTTP 200, 191,6182 Neurons, finish_reason `length`, 1 536 tokens produits. Sortie tronquée, références répétées, marque Nike alléguée sans indice visible; rejetée.
-  - `query` avec consigne resserrée et limite 768 tokens : HTTP 200, 96,6273 Neurons, finish_reason `length`, 768 tokens produits. Sortie encore tronquée et répétitive; rejetée.
-- Une requête mal encodée sur le chemin du modèle a aussi renvoyé HTTP 400 « No route for that URI »; aucun appel de modèle n’a été produit. Cette erreur n’est pas une analyse.
-- Résultat validé : **0 image**. Une image a été soumise à l’analyse, mais aucune sortie automatique n’a passé le contrôle visuel. Les deux appels précédents à réponse vide ont des métriques absentes; leur consommation reste inconnue. Consommation observable de cette reprise : **343,2000 Neurons**. Aucun coût monétaire ne peut être attribué sans connaître le niveau de compte et le quota restant.
-- Les réponses et compteurs bruts expurgés sont disponibles dans le diagnostic JSONL. Les marques/modèles non lisibles restent non identifiés; aucun résultat pilote n’a été ajouté aux exports produit.
+### Diagnostic Moondream 3.1
+
+- L’image pilote est un JPEG RGB de **1191 × 1684 px**. Elle a été envoyée comme Data URI JPEG au bon endpoint Cloudflare; le modèle l’a accepté. Le format n’explique donc pas les fausses affirmations.
+- Le retour a été correctement corrigé : les textes résident dans `result.result.answer` / `result.result.caption`, les Neurons dans `result.usage`. Le backend consigne aussi les sorties vides, erreurs de format, erreurs de génération et réponses interrompues.
+- Sur la page complète, il y a plusieurs références et de petites vignettes. La taille/cadrage des vignettes peut nuire à la lecture des logos. Le bénéfice d’un recadrage n’a pas été testé; aucune conclusion ne lui est attribuée.
+- Trois essais sur cette même image : `caption` (54,9545 Neurons) extrapole BT-B7 à BT-B10, hors zone visible; `query` au prompt long (191,6182 Neurons) répète BT-B2 et prétend voir un logo Nike; `query` avec consigne plus courte et abstention (96,6273 Neurons) répète des objets génériques. Les trois réponses finissent par `length`; les deux réponses query sont coupées à leur plafond de sortie (1536 puis 768 tokens).
+- Les durées observées sont 9,6 à 20,2 secondes, sous le délai client de 90 secondes : le timeout n’est pas la cause. Le prompt long aggrave la taille de sortie, mais un prompt raccourci n’a pas corrigé la répétition ni les marques non fondées. Le parseur est corrigé; les limites de génération et le comportement visuel du modèle demeurent.
+- Conclusion opérationnelle, limitée à ce petit pilote : **Moondream est rejeté pour les identifications commerciales automatiques sans contrôle humain**. Il a reçu une seule image distincte; **0 image** n’a produit un résultat automatique accepté. Le pilote manuel existant n’est pas remplacé.
+
+### Modèles étudiés
+
+- **Moondream 3.1** : seul candidat testé sur les images; résultats rejetés ci-dessus.
+- **Llama 3.2 11B Vision** : présent dans le compte, schéma accessible en lecture, vision documentée et sortie générale. Tarif documenté : 0,0485 $ / million de tokens en entrée, 0,676 $ / million en sortie. Cloudflare exige une acceptation initiale de la licence Meta; aucune inférence n’a été lancée.
+- **Mistral Small 3.1 24B** : présent, schéma accessible et paramètre `guided_json` documenté. Vision documentée; tarif 0,351 $ / million de tokens en entrée et 0,555 $ / million en sortie. C’est le prochain candidat à évaluer sur le papier, pas un modèle validé.
+- **Qwen 3.8 27B** : présent, schéma accessible, vision et batch documentés; tarif 0,45 $ / million de tokens en entrée et 3,20 $ / million en sortie. Non testé et plus coûteux en sortie selon le tarif public.
+- **PaddleOCR PP-OCRv5/v6** : candidat local pertinent pour lire les références fournisseur imprimées; ce n’est pas un système d’identification de chaussures. Aucun module/exécutable PaddleOCR n’est installé.
+- **Qwen2.5-VL local** : candidat VLM ouvert, mais aucun runtime local prêt n’a été trouvé (Torch, Transformers, Ollama, llama.cpp et GPU absents). Aucun modèle local n’a été chargé.
+
+Ces candidats ont été comparés via le catalogue et les schémas, pas par leurs sorties sur le catalogue. Le fichier `model_evaluation.csv/json` distingue explicitement test réel et simple étude documentaire.
+
+### Quotas et coût
+
+- La tarification Cloudflare publiée indique **10 000 Neurons par jour**. Au-delà, les requêtes échouent sur Workers Free; sur Workers Paid, le dépassement est facturé **0,011 $ par 1 000 Neurons**. Les tarifs d’entrée/sortie de modèles sont également listés sur les pages officielles.
+- Les trois appels Moondream de cette évaluation ont retourné **343,2000 Neurons** au total. Deux réponses vides antérieures ne contenaient pas de métriques; cette consommation reste inconnue.
+- L’API GraphQL quotidienne `aiInferenceAdaptiveGroups` a répondu HTTP 200 mais avec `not authorized for that account`. Le jeton n’a donc pas le droit de lire les métriques quotidiennes. Le type de forfait et le solde gratuit du jour n’ont pas été confirmés.
+- Pour éviter toute dépense, aucun appel image n’a été fait à Llama, Mistral ou Qwen. Aucun réglage de paiement n’a été modifié.
+
+### Méthode recommandée et état des exports
+
+1. Extraire les limites des lignes et recadrer chaque groupe de produit avant analyse; conserver l’image source, la référence fournisseur lue et la preuve associée.
+2. Utiliser d’abord un OCR pour le texte imprimé et les références; le VLM ne peut proposer qu’un type et une description.
+3. Garder marque/modèle à `null` sauf texte commercial lisible directement ou preuve vérifiée; toute ressemblance de silhouette/logo reste une piste, jamais une confirmation.
+4. Après accès lecture seule aux métriques Cloudflare, effectuer un pilote comparatif limité, en commençant par Mistral avec schéma JSON contraint. Rejeter toute sortie tronquée, répétée ou non ancrée dans l’image.
+5. Mesurer la précision des références et des propositions sur des pages de plusieurs mises en page avant toute reprise par lots.
+
+Aucune identification automatique n’a été ajoutée au CSV/JSON produit. Les fichiers d’évaluation contiennent les résultats du pilote et le comparatif, tandis que les cinq observations manuelles BT-B2 à BT-B6 restent séparées.
 
 ## État Git des deux copies locales
 
@@ -57,13 +84,15 @@ Compilation avec `py_compile` des scripts d’analyse, du backend Cloudflare et 
 Depuis ce dossier de travail, avec un Python 3 disponible :
 
 ```powershell
-python -m unittest discover -s tests -p ''test_*.py''
+python -m unittest discover -s tests -p 'test_*.py'
 python -m py_compile scripts/analyze_shoes_catalog.py scripts/opencode_free_backend.py scripts/prepare_shoe_catalog_inventory.py
-python scripts/prepare_shoe_catalog_inventory.py --images-dir ''C:\Users\David BAKO\OneDrive\Documents\Projet par défaut\CHINA_DEAL_images_extracted'' --output-dir reports\shoe_catalog\inventory --partially-reviewed ''Big size shoes_page_1.jpg''
+python scripts/prepare_shoe_catalog_inventory.py --images-dir 'C:\Users\David BAKO\OneDrive\Documents\Projet par défaut\CHINA_DEAL_images_extracted' --output-dir reports\shoe_catalog\inventory --partially-reviewed 'Big size shoes_page_1.jpg'
 ```
 
-Ne pas lancer `analyze_shoes_catalog.py --live` tant qu’un backend capable de renvoyer du texte fondé sur l’image n’a pas été vérifié sur un petit pilote et que sa consommation n’est pas connue.
+Ne pas lancer `analyze_shoes_catalog.py --live` pour le lot complet. Le backend Moondream parse maintenant les champs corrects, mais ses sorties ne passent pas le contrôle de fiabilité.
 
 ## Prochaine étape bloquée
 
-Ne pas lancer les 496 images. Le pilote reste non fiable : aucune réponse query complète n’a été produite, et la caption extrapole des références absentes de la zone visible. Cloudflare documente une allocation de 10 000 Neurons par jour; au-delà, les requêtes échouent sur le plan Free et sont facturées sur le plan Paid. Le niveau du compte, le quota quotidien restant et la consommation des deux anciennes réponses vides n’ont pas pu être vérifiés. Il n’est donc pas démontré qu’un traitement complet respecterait l’interdiction de facturation. Il faut également résoudre la qualité et la complétude Moondream avant de compter toute image.
+Ne pas lancer les 496 images. Le pilote Moondream est rejeté et le compte refuse la lecture des métriques quotidiennes. Prochaine étape : donner au jeton une permission de lecture des analyses de compte (sans droits d’écriture ni de facturation), puis lancer un seul pilote Mistral avec image recadrée et OCR local disponible, en arrêtant tout appel si le compteur ne peut pas être vérifié. Les exports produit restent sans identification automatique jusqu’à validation.
+
+
