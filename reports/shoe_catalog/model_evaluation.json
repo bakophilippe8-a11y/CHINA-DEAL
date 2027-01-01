@@ -1,0 +1,81 @@
+{
+  "generated_at_utc": "2027-01-01T07:10:00Z",
+  "catalog_images": 496,
+  "automatic_images_accepted": 0,
+  "tested_image": "Big size shoes_page_1.jpg",
+  "tested_image_size_px": [1191, 1684],
+  "tested_image_format": "JPEG",
+  "actual_image_inference_calls_this_evaluation": 3,
+  "known_neurons_this_evaluation": 343.20001220703125,
+  "unknown_neurons_from_previous_empty_responses": true,
+  "daily_usage_api": {
+    "endpoint": "Cloudflare GraphQL aiInferenceAdaptiveGroups",
+    "http_status": 200,
+    "result": "denied",
+    "error": "not authorized for that account"
+  },
+  "cloudflare_free_quota": {
+    "neurons_per_day": 10000,
+    "above_quota_free_plan": "requests fail",
+    "above_quota_paid_plan_usd_per_1000_neurons": 0.011,
+    "account_plan_verified": false,
+    "remaining_quota_verified": false
+  },
+  "evaluations": [
+    {
+      "model": "@cf/moondream/moondream3.1-9B-A2B",
+      "status": "tested_rejected",
+      "inference_calls": 3,
+      "responses": [
+        {"task": "caption", "http": 200, "neurons": 54.95454406738281, "finish_reason": "length", "finding": "produced a description but extrapolated references beyond the visible crop"},
+        {"task": "query", "http": 200, "neurons": 191.61819458007812, "finish_reason": "length", "finding": "truncated, repeated one supplier reference, and asserted an unsupported Nike logo"},
+        {"task": "query", "http": 200, "neurons": 96.62727355957031, "finish_reason": "length", "finding": "shorter abstention-focused prompt still produced repetitive output and was truncated"}
+      ],
+      "accepted_records": 0
+    },
+    {
+      "model": "@cf/meta/llama-3.2-11b-vision-instruct",
+      "status": "catalog_and_schema_only_not_tested",
+      "vision": true,
+      "schema_fields": ["prompt", "image", "messages", "max_tokens", "temperature", "stream"],
+      "pricing_usd_per_million_tokens": {"input": 0.0485, "output": 0.676},
+      "constraint": "requires acceptance of Meta License and Acceptable Use Policy; no inference sent because quota visibility was denied"
+    },
+    {
+      "model": "@cf/mistralai/mistral-small-3.1-24b-instruct",
+      "status": "catalog_and_schema_only_not_tested",
+      "vision": true,
+      "structured_output_schema": true,
+      "pricing_usd_per_million_tokens": {"input": 0.351, "output": 0.555},
+      "constraint": "no inference sent because quota visibility was denied"
+    },
+    {
+      "model": "@cf/qwen/qwen3.8-27b",
+      "status": "catalog_and_schema_only_not_tested",
+      "vision": true,
+      "batch": true,
+      "pricing_usd_per_million_tokens": {"input": 0.45, "output": 3.2},
+      "constraint": "no inference sent because quota visibility was denied"
+    },
+    {
+      "model": "PaddleOCR PP-OCRv5/v6",
+      "status": "not_installed_not_tested",
+      "role": "OCR for printed references and text; does not identify shoe brands or commercial models"
+    },
+    {
+      "model": "Qwen2.5-VL local 3B/7B",
+      "status": "not_available_locally_not_tested",
+      "role": "open-weight vision-language candidate; no torch, transformers, Ollama, llama.cpp, or GPU runtime found"
+    }
+  ],
+  "diagnosis": {
+    "request_format": "Data URI JPEG accepted by the correct endpoint; response nesting was fixed in the adapter",
+    "resolution_and_framing": "1191x1684 whole catalog page with many small shoe thumbnails; crop effect not tested",
+    "prompt": "shorter abstention-focused prompt did not eliminate repetition or unsupported brands",
+    "generation": "all three calls finished with length; outputs were not accepted",
+    "timeout": "observed 9.6 to 20.2 seconds, below the 90 second client timeout",
+    "model_limit": "pilot is too small to generalize, but repeated unsupported output is sufficient to reject Moondream for unattended product identification"
+  },
+  "recommendation": "Do not run any automatic commercial brand/model identification yet. Use OCR and row crops to extract supplier references, keep image descriptions generic, and evaluate Mistral Small 3.1 Vision first only after account-wide daily usage can be read and the free-only guard is enforceable. Require direct visible text/logo evidence and human review for any commercial brand/model."
+}
+
