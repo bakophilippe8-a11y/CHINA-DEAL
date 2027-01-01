@@ -1,4 +1,6 @@
 import tempfile
+import csv
+import json
 import unittest
 from pathlib import Path
 
@@ -49,6 +51,15 @@ class ShoeCatalogInventoryTests(unittest.TestCase):
             stream.write("a_page_1.jpg (from Catalog A, page 1)\n")
         with self.assertRaisesRegex(ValueError, "Image répétée"):
             build_inventory(self.images)
+
+    def test_csv_and_json_outputs_have_matching_rows_and_pending_status(self):
+        paths = write_outputs(self.images, self.root / "out")
+        with paths["csv"].open(encoding="utf-8-sig", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        payload = json.loads(paths["json"].read_text(encoding="utf-8"))
+        self.assertEqual(len(rows), len(payload["images"]))
+        self.assertEqual(len(rows), payload["images_indexed"])
+        self.assertTrue(all(row["automated_analysis_status"] == "en_attente" for row in rows))
 
 
 if __name__ == "__main__":

@@ -46,7 +46,7 @@ Commande :
 python -m unittest discover -s tests -p 'test_*.py'
 ```
 
-Résultat : **50 tests réussis** (47 tests du dépôt, dont un test d’export étendu, et trois nouveaux tests d’inventaire). Compilation avec `py_compile` : réussie pour les deux scripts d’analyse, le script d’inventaire et les tests. Aucun appel réseau ni modèle n’a été utilisé par ces tests.
+Résultat : **51 tests réussis** (47 tests du dépôt, dont un test d’export étendu, et quatre nouveaux tests d’inventaire). Compilation avec `py_compile` : réussie pour les deux scripts d’analyse, le script d’inventaire et les tests. Aucun appel réseau ni modèle n’a été utilisé par ces tests.
 
 ## Reprise
 
