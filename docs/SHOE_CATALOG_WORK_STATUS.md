@@ -26,10 +26,16 @@ Ces changements ont été préparés hors des copies locales existantes. La publ
 ## Backend visuel et limites
 
 - Le code distant déclare `local-api` et `cli-jsonl`; il ne contient pas le transport `local-api-sse` décrit dans l’historique.
-- Le processus OpenCode local ne démarre pas correctement sur ce Windows : l’exécutable fourni n’est pas reconnu comme application Windows valide. Aucun appel d’inférence n’a été lancé.
-- Aucune clé d’API de vision n’est configurée dans l’environnement. Aucun moteur local de vision/OCR prêt à l’emploi n’a été trouvé. OpenCV et ONNX Runtime sont installés, mais aucun modèle/poids utilisable n’a été trouvé ou chargé.
-- Cloudflare documente Moondream 3.1 pour l’entrée image et une allocation Workers AI de 10 000 Neurons par jour; l’accès demande toutefois un compte, un identifiant de compte et un jeton. Ils ne sont pas disponibles ici. Aucun appel n’a été fait à Cloudflare.
-- Les tests hors ligne ne démontrent pas une capacité de reconnaissance commerciale réelle.
+- Le processus OpenCode local ne démarre pas correctement sur ce Windows : l’exécutable fourni n’est pas reconnu comme application Windows valide. Aucun appel d’inférence n’a été lancé par ce backend.
+- Cloudflare Workers AI a été vérifié sans modifier les réglages de facturation. Les variables de compte et de jeton étaient présentes dans l’environnement utilisateur Windows; leurs valeurs n’ont pas été affichées. La vérification du jeton a réussi (HTTP 200).
+- La recherche des modèles du compte a trouvé `@cf/moondream/moondream3.1-9B-A2B`, prévu pour image-vers-texte. Le schéma officiel renvoie les champs d’entrée image/question et les champs de sortie answer/caption/objects, ce qui confirme que la forme de requête est compatible.
+- Deux essais d’inférence ont été envoyés, chacun avec une image JPEG et une question de lecture :
+  - `Big size shoes_page_1.jpg` (406 793 octets) : HTTP 200 en 2,14 s, mais `result` était vide.
+  - `Carbon plate sports shoes_page_1.jpg` (420 584 octets) : HTTP 200 en 1,91 s, mais `result` était vide.
+- Aucun des deux appels n’a fourni `answer`, `caption` ou métriques d’usage. Les réponses HTTP 200 ne constituent donc pas un résultat d’analyse visuelle. Le pilote demandé n’est pas validé; aucun autre fichier n’a été envoyé.
+- La lecture du niveau d’abonnement Cloudflare a été refusée (HTTP 403). Comme les réponses d’inférence ne contenaient pas de métriques, la consommation de Neurons et le coût éventuel sont inconnus. Aucun changement de facturation ou de paiement n’a été effectué; il n’est pas possible de certifier ici la consommation nulle.
+- Aucune clé d’API de vision distincte ni aucun modèle local prêt à l’emploi n’a été trouvé. Les tests hors ligne ne démontrent pas une capacité de reconnaissance commerciale réelle.
+- Décision : arrêt avant le lot des 491 images restantes, jusqu’à ce que les réponses du modèle soient exploitables et que la consommation soit vérifiable. Les 496 images de l’inventaire restent en attente d’analyse automatique.
 
 ## État Git des deux copies locales
 
@@ -62,4 +68,4 @@ Ne pas lancer `analyze_shoes_catalog.py --live` tant qu’un backend capable de 
 
 ## Prochaine étape bloquée
 
-Il faut un accès à un backend d’analyse visuelle utilisable sans dépense non autorisée. Une fois l’accès fourni, faire un pilote de quelques pages, vérifier les réponses contre les images, puis seulement préparer les lots. Jusqu’à cette validation, les 495 autres pages demeurent non examinées et les 496 pages demeurent en attente d’analyse automatique.
+Le pilote Cloudflare n’a produit aucune réponse visuelle exploitable sur deux images; la consommation du quota n’a pas pu être lue. Ne pas lancer le traitement des 496 images tant que le retour du modèle et un moyen de contrôler la consommation ne sont pas établis sans dépense non autorisée.
