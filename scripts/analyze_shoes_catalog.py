@@ -136,11 +136,13 @@ CSV_FIELDS = [
     "image_file",
     "source_pdf",
     "page_number",
+    "supplier_reference",
     "bbox_x_min",
     "bbox_y_min",
     "bbox_x_max",
     "bbox_y_max",
     "visual_observation",
+    "visual_evidence",
     "brand_clues",
     "proposed_brand",
     "proposed_model",
@@ -212,8 +214,10 @@ class ShoeRecord:
     image_file: str
     source_pdf: str
     page_number: int
+    supplier_reference: Optional[str]
     bbox: List[float]  # [x_min, y_min, x_max, y_max] normalisé 0-1
     visual_observation: str  # observations brutes du modèle
+    visual_evidence: List[str]  # indices visuels factuels pour l'identification
     brand_clues: List[str]  # indices visuels de marque
     proposed_brand: Optional[str]  # hypothèse, jamais confirmation commerciale
     proposed_model: Optional[str]
@@ -315,8 +319,10 @@ def page_result_to_dict(result: PageResult) -> dict:
                 "image_file": s.image_file,
                 "source_pdf": s.source_pdf,
                 "page_number": s.page_number,
+                "supplier_reference": s.supplier_reference,
                 "bbox": s.bbox,
                 "visual_observation": s.visual_observation,
+                "visual_evidence": s.visual_evidence,
                 "brand_clues": s.brand_clues,
                 "proposed_brand": s.proposed_brand,
                 "proposed_model": s.proposed_model,
@@ -877,6 +883,8 @@ Retourne UNIQUEMENT un objet JSON valide de la forme :
 Pour CHAQUE chaussure, l'entree contient :
 - "product_name": nom commercial exact si identifiable (marque + modele), sinon uniquement le nom generique du type. Independant du genre : n'ajoute JAMAIS "pour homme" ni "pour femme".
 - "product_type": type canonique parmi "Sneakers", "Sandales", "Mocassins", "Bottes", "Talons", "Chaussures de ville" (ou type equivalent).
+- "supplier_reference": reference fournisseur exactement lisible sur la page, sinon null. Ne jamais reprendre la reference d'une autre ligne.
+- "visual_evidence": liste courte d'indices visuels observables qui appuient l'identification. Ne pas inclure de supposition ni de caracteristique invisible.
 - "brand": marque identifiable (ex. "Jordan", "Nike", "Adidas"), sinon null.
 - "model": modele identifiable (ex. "Jordan 4", "Air Force 1", "Samba"), sinon null.
 - "gender": UNIQUEMENT si un indicateur explicite est visible (texte, etiquette, titre de section, rayon) : "Homme", "Femme" ou "Mixte" ; sinon "Inconnu". Ne devine JAMAIS le genre d'apres la forme, la couleur ou le style.
@@ -900,7 +908,7 @@ REGLES STRICTES :
 2. N'invente JAMAIS une marque, un modele ou une reference commerciale : sans indice visuel clair, "brand" et "model" sont null et "product_name" est le nom generique du type.
 3. Le nom commercial est independant du genre : ne jamais ajouter "pour homme" ou "pour femme" dans "product_name", "brand" ou "model". Le genre est un attribut separe.
 4. Ne devine PAS le genre par supposition visuelle : "Inconnu" si aucun indicateur explicite.
-5. Separe strictement observations visuelles (visual_observation), indices (brand_clues), identification commerciale (product_name, brand, model, identification_status) et confirmation commerciale (toujours null ici).
+5. Separe strictement observations visuelles (visual_observation), indices generaux (visual_evidence), indices de marque (brand_clues), identification commerciale (product_name, brand, model, identification_status) et confirmation commerciale (toujours null ici).
 6. Une page peut contenir zero, une ou plusieurs chaussures. Cree une entree distincte pour chacune.
 
 Aucun texte autour du JSON, aucun bloc markdown.
@@ -1062,6 +1070,8 @@ class CatalogAnalyzer:
                     "Description simulee (aucun appel API) : chaussure "
                     "de sport blanche, semelle epaisse, logo non lisible."
                 ),
+                supplier_reference=None,
+                visual_evidence=[],
                 brand_clues=[],
                 proposed_brand=None,
                 proposed_model=None,
@@ -1181,8 +1191,15 @@ class CatalogAnalyzer:
                         image_file=image_file,
                         source_pdf=pdf_name,
                         page_number=page_num,
+                        supplier_reference=(
+                            str(s.get("supplier_reference")).strip()[:120]
+                            if s.get("supplier_reference") is not None
+                            and str(s.get("supplier_reference")).strip()
+                            else None
+                        ),
                         bbox=normalize_bbox(s.get("bbox")),
                         visual_observation=str(s.get("visual_observation", "")),
+                        visual_evidence=normalize_clues(s.get("visual_evidence")),
                         brand_clues=normalize_clues(s.get("brand_clues")),
                         proposed_brand=brand,
                         proposed_model=model,
@@ -1365,11 +1382,15 @@ class CatalogAnalyzer:
                     "image_file": page.get("image_file", ""),
                     "source_pdf": page.get("source_pdf", ""),
                     "page_number": page.get("page_number", 0),
+                    "supplier_reference": s.get("supplier_reference") or "",
                     "bbox_x_min": bbox[0],
                     "bbox_y_min": bbox[1],
                     "bbox_x_max": bbox[2],
                     "bbox_y_max": bbox[3],
                     "visual_observation": s.get("visual_observation", ""),
+                    "visual_evidence": "; ".join(
+                        normalize_clues(s.get("visual_evidence"))
+                    ),
                     "brand_clues": "; ".join(clues),
                     "proposed_brand": brand or "",
                     "proposed_model": model or "",
@@ -1389,7 +1410,11 @@ class CatalogAnalyzer:
                     "identification_status": identification_status,
                 }
                 csv_rows.append(row)
-                json_results.append(row)
+                json_row = dict(row)
+                json_row["visual_evidence"] = normalize_clues(
+                    s.get("visual_evidence")
+                )
+                json_results.append(json_row)
 
         csv_name = DRY_RUN_RESULTS_CSV if self.config.dry_run else DEFAULT_RESULTS_CSV
         json_name = DRY_RUN_RESULTS_JSON if self.config.dry_run else DEFAULT_RESULTS_JSON

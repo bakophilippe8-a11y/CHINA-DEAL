@@ -1,0 +1,94 @@
+{
+  "result_type": "revue visuelle manuelle d’une page de catalogue",
+  "image_file": "Big size shoes_page_1.jpg",
+  "source_catalog": "Big size shoes",
+  "page_number": 1,
+  "automated_model_used": false,
+  "records": [
+    {
+      "image_file": "Big size shoes_page_1.jpg",
+      "supplier_reference": "BT-B2",
+      "product_name": "Chaussures de ville",
+      "brand": null,
+      "model": null,
+      "product_type": "Chaussures de ville",
+      "gender": "Inconnu",
+      "identification_confidence": 0.86,
+      "identification_status": "type uniquement",
+      "visual_evidence": [
+        "Plusieurs variantes basses à enfiler, avec bout arrondi et semelle claire.",
+        "Petit élément décoratif visible sur une variante, sans logo lisible permettant une marque."
+      ],
+      "verification_status": "revue visuelle manuelle; marque et modèle non confirmés",
+      "commercial_confirmation": null
+    },
+    {
+      "image_file": "Big size shoes_page_1.jpg",
+      "supplier_reference": "BT-B3",
+      "product_name": "Sneakers",
+      "brand": null,
+      "model": null,
+      "product_type": "Sneakers",
+      "gender": "Inconnu",
+      "identification_confidence": 0.95,
+      "identification_status": "type uniquement",
+      "visual_evidence": [
+        "Chaussures basses à lacets avec plusieurs œillets et semelle épaisse contrastée.",
+        "Aucun logo ou nom de modèle lisible sur les variantes affichées."
+      ],
+      "verification_status": "revue visuelle manuelle; marque et modèle non confirmés",
+      "commercial_confirmation": null
+    },
+    {
+      "image_file": "Big size shoes_page_1.jpg",
+      "supplier_reference": "BT-B4",
+      "product_name": "Sneakers",
+      "brand": null,
+      "model": null,
+      "product_type": "Sneakers",
+      "gender": "Inconnu",
+      "identification_confidence": 0.91,
+      "identification_status": "type uniquement",
+      "visual_evidence": [
+        "Silhouette basse à enfiler, avec empiècement latéral élastiqué et semelle blanche épaisse.",
+        "Aucun logo ou nom de modèle lisible sur les variantes affichées."
+      ],
+      "verification_status": "revue visuelle manuelle; marque et modèle non confirmés",
+      "commercial_confirmation": null
+    },
+    {
+      "image_file": "Big size shoes_page_1.jpg",
+      "supplier_reference": "BT-B5",
+      "product_name": "Sneakers",
+      "brand": null,
+      "model": null,
+      "product_type": "Sneakers",
+      "gender": "Inconnu",
+      "identification_confidence": 0.96,
+      "identification_status": "type uniquement",
+      "visual_evidence": [
+        "Chaussures basses à enfiler, dont plusieurs variantes à tige quadrillée, avec semelle de caoutchouc épaisse.",
+        "Le motif évoque un style répandu mais ne confirme aucune marque commerciale."
+      ],
+      "verification_status": "revue visuelle manuelle; marque et modèle non confirmés",
+      "commercial_confirmation": null
+    },
+    {
+      "image_file": "Big size shoes_page_1.jpg",
+      "supplier_reference": "BT-B6",
+      "product_name": "Sneakers",
+      "brand": null,
+      "model": null,
+      "product_type": "Sneakers",
+      "gender": "Inconnu",
+      "identification_confidence": 0.95,
+      "identification_status": "type uniquement",
+      "visual_evidence": [
+        "Chaussures basses à lacets avec panneaux superposés et semelle claire.",
+        "Aucun logo ou nom de modèle lisible sur les variantes affichées."
+      ],
+      "verification_status": "revue visuelle manuelle; marque et modèle non confirmés",
+      "commercial_confirmation": null
+    }
+  ]
+}

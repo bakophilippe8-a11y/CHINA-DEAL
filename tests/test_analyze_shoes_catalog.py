@@ -910,6 +910,7 @@ class CommercialIdentificationTests(unittest.TestCase):
         """Une Jordan 4 reconnaissable reste 'Jordan 4', pas 'basket montante'."""
         result = self.process_payload({
             "product_name": "Jordan 4 pour homme",
+            "supplier_reference": "BT-B2",
             "product_type": "baskets",
             "brand": "Jordan",
             "model": "Jordan 4",
@@ -964,6 +965,7 @@ class CommercialIdentificationTests(unittest.TestCase):
             "model": None,
             "gender": "Femme",
             "identification_status": "identifié",
+            "visual_evidence": ["Logo Jumpman visible", "Panneau latéral distinctif"],
         })
         shoe = result.shoes[0]
         self.assertEqual(shoe.product_name, "Sandales")
@@ -1009,6 +1011,8 @@ class CommercialIdentificationTests(unittest.TestCase):
     def test_csv_and_json_exports_expose_search_fields(self):
         result = self.process_payload({
             "product_name": "Jordan 4 pour homme",
+            "supplier_reference": "BT-B2",
+            "visual_evidence": ["Logo Jumpman visible", "Panneau latéral distinctif"],
             "product_type": "baskets",
             "brand": "Jordan",
             "model": "Jordan 4",
@@ -1027,8 +1031,14 @@ class CommercialIdentificationTests(unittest.TestCase):
         row = rows[0]
         for field in ("product_name", "product_type", "brand", "model",
                       "gender", "identification_confidence",
-                      "identification_status"):
+                      "identification_status", "supplier_reference",
+                      "visual_evidence"):
             self.assertIn(field, row)
+        self.assertEqual(row["supplier_reference"], "BT-B2")
+        self.assertEqual(
+            row["visual_evidence"],
+            "Logo Jumpman visible; Panneau latéral distinctif",
+        )
         self.assertEqual(row["product_name"], "Jordan 4")
         self.assertEqual(row["product_type"], "Sneakers")
         self.assertEqual(row["brand"], "Jordan")
@@ -1041,6 +1051,11 @@ class CommercialIdentificationTests(unittest.TestCase):
             data = json.load(f)
         self.assertEqual(data["shoes"][0]["product_name"], "Jordan 4")
         self.assertEqual(data["shoes"][0]["identification_status"], "identifié")
+        self.assertEqual(data["shoes"][0]["supplier_reference"], "BT-B2")
+        self.assertEqual(
+            data["shoes"][0]["visual_evidence"],
+            ["Logo Jumpman visible", "Panneau latéral distinctif"],
+        )
 
     def test_status_never_overclaims_without_visual_evidence(self):
         unknown = self.process_payload({
@@ -1062,6 +1077,7 @@ class CommercialIdentificationTests(unittest.TestCase):
                       "gender", "identification_confidence",
                       "identification_status", "Jordan 4",
                       "Nike Air Force 1", "Adidas Samba",
+                      "supplier_reference", "visual_evidence",
                       "Ne remplace JAMAIS", "N'invente JAMAIS",
                       "Independant du genre", "Ne devine PAS le genre",
                       "commercial_confirmation"):
