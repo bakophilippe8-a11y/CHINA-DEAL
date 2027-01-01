@@ -46,13 +46,11 @@ Ces changements ont été préparés hors des copies locales existantes. La publ
 
 ## Tests exécutés
 
-Commande :
+Commande : `python -m unittest discover -s tests -p 'test_*.py'`.
 
-```powershell
-python -m unittest discover -s tests -p ''test_*.py''
-```
+Résultat : **57 tests réussis** (51 auparavant, plus six tests du décodage des réponses Cloudflare : answer/caption, réponse vide, erreur de format, erreur de génération et interruption). Les tests unitaires n’ont effectué aucun appel réseau. Les trois inférences réelles du pilote sont comptées séparément plus haut.
 
-Résultat : **51 tests réussis** (47 tests du dépôt, dont un test d’export étendu, et quatre nouveaux tests d’inventaire). Compilation avec `py_compile` : réussie pour les deux scripts d’analyse, le script d’inventaire et les tests. Aucun appel réseau ni modèle n’a été utilisé par ces tests.
+Compilation avec `py_compile` des scripts d’analyse, du backend Cloudflare et des tests : réussie.
 
 ## Reprise
 
@@ -68,6 +66,4 @@ Ne pas lancer `analyze_shoes_catalog.py --live` tant qu’un backend capable de 
 
 ## Prochaine étape bloquée
 
-Le pilote Cloudflare n’a produit aucune réponse visuelle exploitable sur deux images; la consommation du quota n’a pas pu être lue. Ne pas lancer le traitement des 496 images tant que le retour du modèle et un moyen de contrôler la consommation ne sont pas établis sans dépense non autorisée.
-
-
+Ne pas lancer les 496 images. Le pilote reste non fiable : aucune réponse query complète n’a été produite, et la caption extrapole des références absentes de la zone visible. Cloudflare documente une allocation de 10 000 Neurons par jour; au-delà, les requêtes échouent sur le plan Free et sont facturées sur le plan Paid. Le niveau du compte, le quota quotidien restant et la consommation des deux anciennes réponses vides n’ont pas pu être vérifiés. Il n’est donc pas démontré qu’un traitement complet respecterait l’interdiction de facturation. Il faut également résoudre la qualité et la complétude Moondream avant de compter toute image.
