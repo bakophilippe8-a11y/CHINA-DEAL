@@ -23,19 +23,19 @@ Dans `scripts/analyze_shoes_catalog.py`, le schéma d’export conserve maintena
 
 Ces changements ont été préparés hors des copies locales existantes. La publication de ce travail se fait sur une branche dédiée partant du commit d’analyse; les copies locales et leurs modifications restent intactes.
 
-## Backend visuel et limites
+## Backend visuel Cloudflare / Moondream
 
-- Le code distant déclare `local-api` et `cli-jsonl`; il ne contient pas le transport `local-api-sse` décrit dans l’historique.
-- Le processus OpenCode local ne démarre pas correctement sur ce Windows : l’exécutable fourni n’est pas reconnu comme application Windows valide. Aucun appel d’inférence n’a été lancé par ce backend.
-- Cloudflare Workers AI a été vérifié sans modifier les réglages de facturation. Les variables de compte et de jeton étaient présentes dans l’environnement utilisateur Windows; leurs valeurs n’ont pas été affichées. La vérification du jeton a réussi (HTTP 200).
-- La recherche des modèles du compte a trouvé `@cf/moondream/moondream3.1-9B-A2B`, prévu pour image-vers-texte. Le schéma officiel renvoie les champs d’entrée image/question et les champs de sortie answer/caption/objects, ce qui confirme que la forme de requête est compatible.
-- Deux essais d’inférence ont été envoyés, chacun avec une image JPEG et une question de lecture :
-  - `Big size shoes_page_1.jpg` (406 793 octets) : HTTP 200 en 2,14 s, mais `result` était vide.
-  - `Carbon plate sports shoes_page_1.jpg` (420 584 octets) : HTTP 200 en 1,91 s, mais `result` était vide.
-- Aucun des deux appels n’a fourni `answer`, `caption` ou métriques d’usage. Les réponses HTTP 200 ne constituent donc pas un résultat d’analyse visuelle. Le pilote demandé n’est pas validé; aucun autre fichier n’a été envoyé.
-- La lecture du niveau d’abonnement Cloudflare a été refusée (HTTP 403). Comme les réponses d’inférence ne contenaient pas de métriques, la consommation de Neurons et le coût éventuel sont inconnus. Aucun changement de facturation ou de paiement n’a été effectué; il n’est pas possible de certifier ici la consommation nulle.
-- Aucune clé d’API de vision distincte ni aucun modèle local prêt à l’emploi n’a été trouvé. Les tests hors ligne ne démontrent pas une capacité de reconnaissance commerciale réelle.
-- Décision : arrêt avant le lot des 491 images restantes, jusqu’à ce que les réponses du modèle soient exploitables et que la consommation soit vérifiable. Les 496 images de l’inventaire restent en attente d’analyse automatique.
+- Authentification et découverte de modèle confirmées : `@cf/moondream/moondream3.1-9B-A2B`. Le schéma officiel expose `task` (query/caption/point/detect), `image` en URL HTTPS ou Data URI base64, `question`, `caption_length`, `max_tokens`, et les sorties `answer`, `caption`, `finish_reason`, `metrics`, `objects`, `points`, `reasoning`.
+- Endpoint testé : `POST /accounts/{account_id}/ai/run/@cf/moondream/moondream3.1-9B-A2B`. Le corps est envoyé directement, sans enveloppe model/input/options, avec une Data URI JPEG.
+- Cause du résultat précédemment déclaré vide : l’API renvoie un objet imbriqué `result.result.answer` ou `result.result.caption`; l’usage est sous `result.usage`. Le parseur cherchait au mauvais niveau et ne lisait donc ni texte ni Neurons.
+- Le parseur dédié se trouve dans `scripts/cloudflare_moondream_backend.py`. Il classe les réponses comme description, réponse vide, erreur de format, erreur de génération ou génération interrompue; il conserve une ligne de diagnostic expurgée dans `reports/shoe_catalog/cloudflare_pilot/cloudflare_diagnostics.jsonl`. Aucun jeton, en-tête Authorization ni image base64 n’y est conservé.
+- Pilote réel de cette reprise : une image distincte (`Big size shoes_page_1.jpg`), trois appels d’inférence :
+  - `caption` : HTTP 200, 54,9545 Neurons, finish_reason `length`. Une description est revenue, mais elle invente des références BT-B7 à BT-B10 au-delà de la zone visible, donc sortie rejetée comme non fiable.
+  - `query` avec la consigne catalogue existante : HTTP 200, 191,6182 Neurons, finish_reason `length`, 1 536 tokens produits. Sortie tronquée, références répétées, marque Nike alléguée sans indice visible; rejetée.
+  - `query` avec consigne resserrée et limite 768 tokens : HTTP 200, 96,6273 Neurons, finish_reason `length`, 768 tokens produits. Sortie encore tronquée et répétitive; rejetée.
+- Une requête mal encodée sur le chemin du modèle a aussi renvoyé HTTP 400 « No route for that URI »; aucun appel de modèle n’a été produit. Cette erreur n’est pas une analyse.
+- Résultat validé : **0 image**. Une image a été soumise à l’analyse, mais aucune sortie automatique n’a passé le contrôle visuel. Les deux appels précédents à réponse vide ont des métriques absentes; leur consommation reste inconnue. Consommation observable de cette reprise : **343,2000 Neurons**. Aucun coût monétaire ne peut être attribué sans connaître le niveau de compte et le quota restant.
+- Les réponses et compteurs bruts expurgés sont disponibles dans le diagnostic JSONL. Les marques/modèles non lisibles restent non identifiés; aucun résultat pilote n’a été ajouté aux exports produit.
 
 ## État Git des deux copies locales
 
@@ -49,7 +49,7 @@ Ces changements ont été préparés hors des copies locales existantes. La publ
 Commande :
 
 ```powershell
-python -m unittest discover -s tests -p 'test_*.py'
+python -m unittest discover -s tests -p ''test_*.py''
 ```
 
 Résultat : **51 tests réussis** (47 tests du dépôt, dont un test d’export étendu, et quatre nouveaux tests d’inventaire). Compilation avec `py_compile` : réussie pour les deux scripts d’analyse, le script d’inventaire et les tests. Aucun appel réseau ni modèle n’a été utilisé par ces tests.
@@ -59,9 +59,9 @@ Résultat : **51 tests réussis** (47 tests du dépôt, dont un test d’export 
 Depuis ce dossier de travail, avec un Python 3 disponible :
 
 ```powershell
-python -m unittest discover -s tests -p 'test_*.py'
+python -m unittest discover -s tests -p ''test_*.py''
 python -m py_compile scripts/analyze_shoes_catalog.py scripts/opencode_free_backend.py scripts/prepare_shoe_catalog_inventory.py
-python scripts/prepare_shoe_catalog_inventory.py --images-dir 'C:\Users\David BAKO\OneDrive\Documents\Projet par défaut\CHINA_DEAL_images_extracted' --output-dir reports\shoe_catalog\inventory --partially-reviewed 'Big size shoes_page_1.jpg'
+python scripts/prepare_shoe_catalog_inventory.py --images-dir ''C:\Users\David BAKO\OneDrive\Documents\Projet par défaut\CHINA_DEAL_images_extracted'' --output-dir reports\shoe_catalog\inventory --partially-reviewed ''Big size shoes_page_1.jpg''
 ```
 
 Ne pas lancer `analyze_shoes_catalog.py --live` tant qu’un backend capable de renvoyer du texte fondé sur l’image n’a pas été vérifié sur un petit pilote et que sa consommation n’est pas connue.
@@ -69,3 +69,5 @@ Ne pas lancer `analyze_shoes_catalog.py --live` tant qu’un backend capable de 
 ## Prochaine étape bloquée
 
 Le pilote Cloudflare n’a produit aucune réponse visuelle exploitable sur deux images; la consommation du quota n’a pas pu être lue. Ne pas lancer le traitement des 496 images tant que le retour du modèle et un moyen de contrôler la consommation ne sont pas établis sans dépense non autorisée.
+
+
